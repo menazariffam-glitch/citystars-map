@@ -1974,12 +1974,23 @@ function wkLocFlow(){
 
 /* ---------- compass ---------- */
 var wkAbs=null, wkCal=0, wkF0=null;
+var wkHeadAt=0, wkHeadSm=null;
 function wkOnOrient(e){
-  if(typeof e.webkitCompassHeading==='number' && !isNaN(e.webkitCompassHeading)) wkAbs=((e.webkitCompassHeading%360)+360)%360;
-  else if(e.absolute && typeof e.alpha==='number') wkAbs=((360-e.alpha)%360+360)%360;
-  if(wkAbs!==null) wkArrow();
+  var h=null;
+  if(typeof e.webkitCompassHeading==='number' && !isNaN(e.webkitCompassHeading)) h=((e.webkitCompassHeading%360)+360)%360;
+  else if(e.absolute && typeof e.alpha==='number') h=((360-e.alpha)%360+360)%360;
+  if(h===null) return;
+  if(wkHeadSm===null) wkHeadSm=h;
+  else {
+    var d=((h-wkHeadSm+540)%360)-180;
+    if(Math.abs(d)<0.4) d=0;
+    wkHeadSm=((wkHeadSm+d*0.35)%360+360)%360;
+  }
+  wkAbs=wkHeadSm; wkHeadAt=Date.now(); wkHead=wkHeadSm;
+  wkArrow();
   try{ wkWrongCheck() }catch(e){}
 }
+function wkHeadLive(){ return wkAbs!==null && (Date.now()-wkHeadAt)<6000 }
 function wkCompassOn(){
   if(wkListening) return;
   wkListening=true;
@@ -1990,7 +2001,7 @@ function wkCompassOn(){
   }
 }
 function wkFacing(){
-  if(wkAbs!==null) return ((wkAbs+wkCal)%360+360)%360;
+  if(wkHeadLive()) return ((wkAbs+wkCal)%360+360)%360;
   if(wkF0!==null){
     if(WKR && WKR.i>0) return WKR.steps[WKR.i].bearing;
     return wkF0;
@@ -2004,7 +2015,8 @@ function wkArrow(){
   if(f!==null) rot=((s.bearing-f+540)%360)-180;
   el.style.transform='rotate('+rot.toFixed(1)+'deg)';
   var a=Math.abs(rot);
-  if(f===null||a<18) lbl.textContent=wt('fwd');
+  if(f===null){ el.style.transform='rotate(0deg)'; lbl.textContent=(lang==='ar'?'مفيش بوصلة':'no compass'); return }
+  if(a<18) lbl.textContent=wt('fwd');
   else if(a>150) lbl.textContent=(lang==='ar'?'لف ورا':'turn around');
   else lbl.textContent=(rot>0?wt('turnR'):wt('turnL'))+' '+Math.round(a)+'°';
 }
@@ -2021,7 +2033,7 @@ function wkAlign(){
 }
 
 /* ---------- steps counting ---------- */
-var wkMotionOn=false, wkAccBase=null, wkStepUp=false;
+var wkMotionOn=false, wkAccBase=null, wkStepUp=false, wkStepTimes=[], wkQuietSince=0;
 function wkOnMotion(e){
   if(!WKR) return;
   var lin=e.acceleration, g=e.accelerationIncludingGravity, v=null;
@@ -2030,13 +2042,28 @@ function wkOnMotion(e){
   } else if(g){
     var m=Math.sqrt((g.x||0)*(g.x||0)+(g.y||0)*(g.y||0)+(g.z||0)*(g.z||0));
     if(wkAccBase===null) wkAccBase=m;
-    wkAccBase=wkAccBase*0.90+m*0.10;
+    wkAccBase=wkAccBase*0.94+m*0.06;
     v=Math.abs(m-wkAccBase);
   }
   if(v===null) return;
   var now=Date.now();
-  if(v>1.5){ if(!wkStepUp && now-wkLastStep>260) wkStepUp=true }
-  else if(v<0.7 && wkStepUp){ wkStepUp=false; wkLastStep=now; wkCount(1) }
+  var HI=2.6, LO=0.9, MINMS=380, QUIET=120;
+  if(v>HI){
+    if(!wkStepUp && (now-wkQuietSince)>=QUIET && now-wkLastStep>=MINMS) wkStepUp=true;
+    wkQuietSince=0;
+  } else if(v<LO){
+    if(!wkQuietSince) wkQuietSince=now;
+    if(wkStepUp){
+      wkStepUp=false;
+      var dt=now-wkLastStep;
+      if(dt<MINMS) return;                    // hand shake, not a step
+      while(wkStepTimes.length && now-wkStepTimes[0]>2000) wkStepTimes.shift();
+      if(wkStepTimes.length>=4) return;       // faster than walking, ignore
+      wkStepTimes.push(now);
+      wkLastStep=now;
+      wkCount(1);
+    }
+  }
 }
 function wkAutoSteps(on){
   if(on){
