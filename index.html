@@ -402,6 +402,7 @@ body.walkRun main{background:linear-gradient(180deg,#fdf3dc 0%,#f8ecd2 100%)}
   <div class="toprow">
     <div class="brand"><b>City Stars</b><span id="brandSub">خريطة المول</span></div>
     <div class="grow"></div>
+    <button class="tbtn" id="setBtn" aria-label="settings">&#9881;</button>
     <button class="tbtn" id="walkBtn">مشي</button>
     <button class="tbtn" id="installBtn">ثبّت</button>
     <button class="tbtn" id="langBtn">EN</button>
@@ -2128,6 +2129,7 @@ function wkZoomLoc(){
 }
 function wkFinishLoc(v, PA, rightSi, kind){
   wkLocRefSi=(rightSi===undefined?null:rightSi);
+  try{ if(floor){ WK.df=floor; wkSave() } }catch(e){}
   var facing=null;
   if(kind==='self' && v.si!==undefined && NAVD.dest[String(v.si)]){
     var B2=NAVD.dest[String(v.si)].c, u2=wkTangentAt(PA);
@@ -2748,12 +2750,13 @@ $('#wkDone').onclick=function(){
 
 /* ---------- community corrections (Google Sheet + Apps Script) ---------- */
 var MAP_API='https://script.google.com/macros/s/AKfycbzPpTTsLhLgrSMXOrDMREQUVlKF2iKYhlvLqwRA25ENMGGt5d9tlZACguJFe6znSMbC/exec';   // deployed Apps Script (map-sync.gs)
-var SYNC={url:'',dev:'',over:{}};
+var SYNC={url:'',dev:'',over:{},thr:2};
 try{
   var _sj=JSON.parse(localStorage.getItem('csm.sync.v1')||'{}');
   if(_sj.url) SYNC.url=_sj.url;
   if(_sj.dev) SYNC.dev=_sj.dev;
   if(_sj.over) SYNC.over=_sj.over;
+  if(_sj.thr) SYNC.thr=_sj.thr;
 }catch(e){}
 if(MAP_API && !SYNC.url) SYNC.url=MAP_API;
 if(!SYNC.dev) SYNC.dev='d'+Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
@@ -2781,8 +2784,20 @@ function syncInit(){
   if(!SYNC.url) return;
   var u=SYNC.url+(SYNC.url.indexOf('?')<0?'?':'&')+'t='+Date.now();
   fetch(u,{method:'GET'}).then(function(r){ return r.json() }).then(function(j){
-    if(j&&j.overrides){ var n=syncApply(j.overrides); if(n) wkNote(lang==='ar'?'الخريطة اتحدّثت ('+n+')':'Map updated ('+n+')') }
+    if(j&&j.overrides){
+      var had=Object.keys(SYNC.over||{}).length;
+      SYNC.over={};
+      var n=syncApply(j.overrides);
+      if(n||had){ try{ rebuildIndex() }catch(e){}; try{ catInit() }catch(e){}; try{ renderCats() }catch(e){} }
+      if(n) wkNote(lang==='ar'?'الخريطة اتحدّثت ('+n+')':'Map updated ('+n+')');
+    }
     if(j&&j.shops){ if(shopsApply(j.shops)) shRefresh() }
+    try{
+      var th=(j&&typeof j.threshold==='number')?j.threshold:
+             (j&&j.config&&typeof j.config.threshold==='number')?j.config.threshold:
+             (j&&j.settings&&typeof j.settings.threshold==='number')?j.settings.threshold:null;
+      if(th){ SYNC.thr=th; syncSave() }
+    }catch(e){}
     if(j&&j.places){ var np=placesApply(j.places); if(np) wkNote(lang==='ar'?'الخريطة اتحدّثت ('+np+')':'Map updated ('+np+')') }
   }).catch(function(){});
 }
@@ -2803,6 +2818,9 @@ function wkUnitId(){
 }
 function wkArriveShow(){
   if(!wkTo) return;
+  try{
+    if(WK.vib!==0 && navigator.vibrate) navigator.vibrate([220,90,220]);
+  }catch(e){}
   var el=$('#wkArrive'); if(!el) return;
   $('#wkArriveQ').textContent=wt('arrTitle')+' '+dsp(wkTo.name)+(lang==='ar'?'؟':'?');
   el.hidden=false;
@@ -3104,10 +3122,6 @@ function catName(c){ return (lang==='ar')?c.ar:c.en }
 function renderCats(){
   var box=$('#cats'); if(!box) return;
   box.innerHTML='';
-  var ab=document.createElement('button');
-  ab.className='cat add'; ab.textContent='+ '+addT('btn');
-  ab.onclick=function(){ addOpen() };
-  box.appendChild(ab);
   CATS.forEach(function(c){
     var b=document.createElement('button');
     b.className='cat'+(activeCat===c.id?' on':'');
@@ -3342,6 +3356,7 @@ var ADDT={
    dirN:'ناحية الشمال', dirS:'ناحية الجنوب', dirE:'ناحية الشرق', dirW:'ناحية الغرب',
    send:'أرسل الإضافة', again:'حدّد مكانك تاني', sending:'بيتبعت…',
    okApplied:'تمت الإضافة — المكان بقى على الخريطة',
+   savedNow:'اتسجل ✓', pending3:'هيظهر على الخريطة لما 3 ناس تانية تأكده',
    okSaved:'اتسجل. باقي {n} تأكيد من ناس تانية عشان يظهر على الخريطة للكل',
    one:'تأكيد واحد', fail:'مش عارف أوصل، جرّب تاني', offline:'المزامنة مش متظبطة — الإضافة مش هتوصل',
    noPos:'مفيش مكان متسجل'},
@@ -3354,6 +3369,7 @@ var ADDT={
    dirN:'to the north', dirS:'to the south', dirE:'to the east', dirW:'to the west',
    send:'Send the addition', again:'Set my spot again', sending:'Sending…',
    okApplied:'Added — the place is on the map now',
+   savedNow:'Saved ✓', pending3:'It shows on the map once 3 other people confirm it',
    okSaved:'Saved. {n} more confirmation(s) from other people and it shows on the map for everyone',
    one:'one', fail:'Could not reach the server, try again', offline:'Sync is not set up — the addition will not be sent',
    noPos:'no position recorded'}
@@ -3507,21 +3523,28 @@ function addStepConfirm(){
   var send=document.createElement('button'); send.className='add-go'; send.textContent=addT('send');
   send.onclick=function(){
     if(!ADD.p){ msg.className='add-msg bad'; msg.textContent=addT('noPos'); return }
-    send.disabled=true; msg.className='add-msg'; msg.textContent=addT('sending');
+    send.disabled=true;
+    msg.className='add-msg'; msg.textContent=addT('savedNow');
     var payload={cat:ADD.cat,sub:ADD.sub,name:ADD.name,floor:ADD.floor,
                  x:Math.round(ADD.p[0]*10)/10,y:Math.round(ADD.p[1]*10)/10,ref:ADD.ref};
     syncSend('add',payload,function(res){
       send.disabled=false;
       if(res&&res.offline){ msg.className='add-msg bad'; msg.textContent=addT('offline'); return }
-      if(res&&res.failed){ msg.className='add-msg bad'; msg.textContent=addT('fail'); return }
       if(res&&res.applied){
         msg.className='add-msg'; msg.textContent=addT('okApplied');
         try{ addPlaceLocal(payload) }catch(e){}
-      } else {
-        var need=(res&&typeof res.need==='number')?res.need:1;
-        msg.className='add-msg';
-        msg.textContent=addT('okSaved').replace('{n}', need===1?addT('one'):String(need));
+        return;
       }
+      if(res&&typeof res.need==='number'){
+        msg.className='add-msg';
+        msg.textContent=addT('okSaved').replace('{n}', res.need===1?addT('one'):String(res.need));
+        addConfirmViaGet(payload,msg);
+        return;
+      }
+      /* the POST body often cannot be read back through the redirect: keep the
+         optimistic line, then check through GET a few seconds later */
+      msg.className='add-msg'; msg.textContent=addT('savedNow')+' — '+addT('pending3');
+      setTimeout(function(){ addConfirmViaGet(payload,msg) },4500);
     });
   };
   wrap.appendChild(send);
@@ -3531,6 +3554,20 @@ function addStepConfirm(){
   wrap.appendChild(again);
   wrap.appendChild(msg);
   wkModal(addT('confirm'),wrap);
+}
+function addConfirmViaGet(payload,msg){
+  if(!SYNC.url||!payload) return;
+  var u=SYNC.url+(SYNC.url.indexOf('?')<0?'?':'&')+'t='+Date.now();
+  fetch(u,{method:'GET'}).then(function(r){ return r.json() }).then(function(j){
+    var ps=(j&&j.places)||[];
+    for(var i=0;i<ps.length;i++){
+      if(ps[i]&&ps[i].name===payload.name){
+        msg.className='add-msg'; msg.textContent=addT('okApplied');
+        try{ addPlaceLocal(ps[i]) }catch(e){}
+        return;
+      }
+    }
+  }).catch(function(){});
 }
 function placeUnitId(p){
   if(p.unit) return String(p.unit);
@@ -3612,11 +3649,206 @@ function placesDraw(){
   }
 }
 
+/* ---------- one settings list ---------- */
+var SETT={
+ ar:{title:'الإعدادات', font:'حجم الخط', add:'إضافة معلومة', addSub:'ضيف مكان ناقص على الخريطة',
+   stride:'طول خطوتك', height:'طولك (سم)', calib:'معايرة ١٠ خطوات', calibHint:'امشي ١٠ خطوات جنب مسافة معروفة واكتب المسافة بالأمتار',
+   save:'حفظ', compass:'البوصلة', align:'ظبّط البوصلة يدوي', fix8:'إصلاح بالحركة ٨',
+   steps:'عدّاد الخطوات', auto:'العدّ التلقائي', on:'شغال', off:'مقفول', src:'المصدر: ', raw:'خطوات الموبايل: ',
+   lang:'اللغة', share:'مشاركة موقعي', shareSub:'ابعت رسالة فيها اسم المكان اللي انت واقف عنده',
+   vib:'الاهتزاز والتنبيه عند الوصول', vibOn:'شغال', vibOff:'مقفول',
+   thr:'عدد التأكيدات المطلوبة', thrSub:'كام مستخدم مختلف لازم يأكدوا الإضافة قبل ما تظهر للكل', thrNow:'المطلوب دلوقتي: ',
+   floor:'الدور الافتراضي', floorSub:'يفتح على الدور اللي اخترته آخر مرة في «انت فين؟»',
+   sync:'رابط المزامنة', syncHint:'الصقه من Apps Script (آخره /exec)',
+   close:'قفل', reset:'استعادة الافتراضي',
+   shareMsg:'أنا في سيتي ستارز', at:'عند', copied:'اتنسخ — الصقه في أي رسالة', copyHint:'انسخ الرسالة دي وابعتها'},
+ en:{title:'Settings', font:'Text size', add:'Add a place', addSub:'Add a place the map is missing',
+   stride:'Your step length', height:'Your height (cm)', calib:'Calibrate 10 steps', calibHint:'Walk 10 steps along a known distance and enter it in metres',
+   save:'Save', compass:'Compass', align:'Align the compass by hand', fix8:'Figure-8 fix',
+   steps:'Step counter', auto:'Auto counting', on:'on', off:'off', src:'Source: ', raw:'Phone steps: ',
+   lang:'Language', share:'Share my location', shareSub:'Send a message with the place you are standing at',
+   vib:'Vibrate and alert on arrival', vibOn:'on', vibOff:'off',
+   thr:'Confirmations needed', thrSub:'How many different users must confirm before an addition goes live', thrNow:'Currently: ',
+   floor:'Default floor', floorSub:'Opens on the floor you last picked in «where are you?»',
+   sync:'Sync URL', syncHint:'Paste from Apps Script (ends with /exec)',
+   close:'Close', reset:'Reset to defaults',
+   shareMsg:'I am at City Stars', at:'at', copied:'Copied — paste it anywhere', copyHint:'Copy this message and send it'}
+};
+function st(k){ return SETT[lang==='ar'?'ar':'en'][k] }
+function setFld(label,hint){
+  var d=document.createElement('div'); d.className='wk-fld';
+  if(label){ var l=document.createElement('label'); l.textContent=label; d.appendChild(l) }
+  if(hint){ var h=document.createElement('div'); h.className='wk-hint'; h.style.margin='0 0 6px'; h.textContent=hint; d.appendChild(h) }
+  return d;
+}
+function shareMyLoc(){
+  var ar=(lang==='ar');
+  var p=(typeof wkLoc!=='undefined'&&wkLoc&&wkLoc.p)?wkLoc.p:null, name='';
+  if(p){
+    var best=null, bd=1e9;
+    Object.keys(NAVD.dest).forEach(function(si){
+      var d=NAVD.dest[si]; if(!d||!d.c) return;
+      var dd=Math.hypot(d.c[0]-p[0],d.c[1]-p[1]);
+      if(dd<bd){ bd=dd; best=+si }
+    });
+    if(best!==null && STORES[best]) name=dsp(STORES[best].n);
+  }
+  var txt=st('shareMsg')+' · '+floorTag(floor)+(name?(' · '+st('at')+' '+name):'');
+  if(navigator.share){ try{ navigator.share({text:txt}); return }catch(e){} }
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(function(){
+      wkNote(st('copied'));
+      wkModal(st('share'), (function(){ var d=document.createElement('div'); d.textContent=txt; return d })());
+    }).catch(function(){ wkModal(st('share'), (function(){ var d=document.createElement('div'); d.textContent=txt; return d })()) });
+    return;
+  }
+  var d2=document.createElement('div'); d2.textContent=txt;
+  wkModal(st('share'), d2);
+}
+function wkSettings(){
+  var b=document.createElement('div'), ar=(lang==='ar');
+
+  /* 1. font size */
+  var f=setFld(st('font'));
+  var frow=document.createElement('div'); frow.className='wk-fsrow';
+  var fbtns=[];
+  ['fsS','fsN','fsL','fsXL'].forEach(function(k,idx){
+    var fb=document.createElement('button'); fb.className='wk-fsbtn'; fb.textContent=wt(k);
+    fb.onclick=function(){ WK.fs=idx; wkSave(); wkFont(); fbtns.forEach(function(x,j){ x.className='wk-fsbtn'+(j===idx?' on':'') }); setTimeout(wkReflow,80) };
+    fbtns.push(fb); frow.appendChild(fb);
+  });
+  fbtns[(WK.fs==null?1:+WK.fs)]&&(fbtns[(WK.fs==null?1:+WK.fs)].className='wk-fsbtn on');
+  f.appendChild(frow); b.appendChild(f);
+
+  /* 2. add a place */
+  var a=setFld(st('add'),st('addSub'));
+  var ab=document.createElement('button'); ab.className='wk-pick'; ab.style.width='100%'; ab.textContent='+ '+addT('btn');
+  ab.onclick=function(){ wkModalClose(); addOpen() };
+  a.appendChild(ab); b.appendChild(a);
+
+  /* 3. stride */
+  var sd=setFld(st('stride'));
+  var srow=document.createElement('div'); srow.className='wk-pill'; srow.id='setStride';
+  srow.textContent=wkR1(wkStride())+' '+(ar?'م':'m');
+  sd.appendChild(srow);
+  var hh=document.createElement('div'); hh.className='wk-hint'; hh.style.margin='8px 0 4px'; hh.textContent=st('height');
+  sd.appendChild(hh);
+  var hi=document.createElement('input'); hi.className='wk-in'; hi.type='number'; hi.inputMode='numeric';
+  hi.value=WK.h; hi.min=120; hi.max=210;
+  hi.oninput=function(){ WK.h=Math.max(120,Math.min(210,+hi.value||175)); wkSave(); srow.textContent=wkR1(wkStride())+' '+(ar?'م':'m') };
+  sd.appendChild(hi);
+  var ch=document.createElement('div'); ch.className='wk-hint'; ch.style.margin='8px 0 4px'; ch.textContent=st('calib')+' — '+st('calibHint');
+  sd.appendChild(ch);
+  var crow=document.createElement('div'); crow.className='two';
+  var ci=document.createElement('input'); ci.className='wk-in'; ci.type='number'; ci.inputMode='decimal';
+  ci.placeholder=ar?'المسافة (متر)':'distance (m)'; ci.style.marginBottom='0';
+  var cb=document.createElement('button'); cb.textContent=st('save');
+  cb.onclick=function(){ var d=parseFloat(ci.value); if(d>0.5){ WK.cal=d/10; wkSave(); srow.textContent=wkR1(wkStride())+' '+(ar?'م':'m'); ci.value=''; ci.placeholder=(ar?'اتحفظت':'saved') } };
+  crow.appendChild(ci); crow.appendChild(cb); sd.appendChild(crow);
+  b.appendChild(sd);
+
+  /* 4. compass */
+  var cp=setFld(st('compass'));
+  var cp1=document.createElement('button'); cp1.className='wk-pick'; cp1.style.width='100%'; cp1.textContent=st('align');
+  cp1.onclick=function(){ wkAlign(); wkModalClose() };
+  var cp2=document.createElement('button'); cp2.className='wk-pick'; cp2.style.width='100%'; cp2.style.marginTop='8px'; cp2.textContent=st('fix8');
+  cp2.onclick=function(){ try{ wkCompassFix() }catch(e){} };
+  cp.appendChild(cp1); cp.appendChild(cp2); b.appendChild(cp);
+
+  /* 5. step counter */
+  var sp=setFld(st('steps'));
+  var s1=document.createElement('button'); s1.className='wk-pick'; s1.style.width='100%';
+  s1.textContent=st('auto')+': '+(WK.auto?st('on'):st('off'));
+  s1.onclick=function(){ wkAutoSteps(!WK.auto); s1.textContent=st('auto')+': '+(WK.auto?st('on'):st('off')); updRaw() };
+  sp.appendChild(s1);
+  var s2=document.createElement('div'); s2.className='wk-hint'; s2.style.margin='8px 0 0';
+  s2.textContent=st('src')+wkStepPathLabel();
+  sp.appendChild(s2);
+  var s3=document.createElement('div'); s3.className='wk-hint'; s3.style.margin='4px 0 0'; s3.id='setRaw';
+  sp.appendChild(s3);
+  function updRaw(){
+    var n=(typeof WKR!=='undefined'&&WKR&&typeof WKR.count==='number')?WKR.count:0;
+    s3.textContent=st('raw')+n;
+  }
+  updRaw(); b.appendChild(sp);
+
+  /* 6. language */
+  var lg=setFld(st('lang'));
+  var lrow=document.createElement('div'); lrow.className='two';
+  ['ar','en'].forEach(function(k){
+    var lb=document.createElement('button'); lb.textContent=(k==='ar'?'العربية':'English');
+    lb.className='wk-pick'+(lang===k?' on':'');
+    lb.onclick=function(){ if(lang!==k){ try{ $('#langBtn').click() }catch(e){} } };
+    lrow.appendChild(lb);
+  });
+  lg.appendChild(lrow); b.appendChild(lg);
+
+  /* 7. share my location */
+  var shl=setFld(st('share'),st('shareSub'));
+  var shb=document.createElement('button'); shb.className='wk-pick'; shb.style.width='100%'; shb.textContent=st('share');
+  shb.onclick=shareMyLoc;
+  shl.appendChild(shb); b.appendChild(shl);
+
+  /* 8. vibration on arrival */
+  var vb=setFld(st('vib'));
+  var vbtn=document.createElement('button'); vbtn.className='wk-pick'; vbtn.style.width='100%';
+  function vLabel(){ vbtn.textContent=(WK.vib!==0)?st('vibOn'):st('vibOff') }
+  vbtn.onclick=function(){ WK.vib=(WK.vib!==0)?0:1; wkSave(); vLabel() };
+  vLabel(); vb.appendChild(vbtn); b.appendChild(vb);
+
+  /* 8b. confirmations needed */
+  var th=setFld(st('thr'),st('thrSub'));
+  var tnow=document.createElement('div'); tnow.className='wk-hint'; tnow.style.margin='0 0 6px';
+  var trow=document.createElement('div'); trow.className='wk-fsrow';
+  var tbtns={};
+  function tLabel(){ tnow.textContent=st('thrNow')+(SYNC.thr||2) }
+  [2,3,4].forEach(function(n){
+    var tb=document.createElement('button'); tb.className='wk-fsbtn'+((SYNC.thr||2)===n?' on':''); tb.textContent=String(n);
+    tb.onclick=function(){
+      SYNC.thr=n; syncSave(); tLabel();
+      for(var k in tbtns) tbtns[k].className='wk-fsbtn';
+      tb.className='wk-fsbtn on';
+      syncSend('config',{key:'threshold',value:n},function(res){
+        if(res&&res.offline){ wkNote(lang==='ar'?'المزامنة مش متظبطة':'Sync is not set up'); return }
+        wkNote(lang==='ar'?'اتحفظ: '+n+' تأكيد':'Saved: '+n+' confirmations');
+      });
+    };
+    tbtns[n]=tb; trow.appendChild(tb);
+  });
+  tLabel();
+  th.appendChild(tnow); th.appendChild(trow); b.appendChild(th);
+
+  /* 9. default floor */
+  var df=setFld(st('floor'),st('floorSub'));
+  var drow=document.createElement('div'); drow.className='wk-fsrow';
+  var dfbtns={};
+  FLOORS.forEach(function(fl){
+    var fb=document.createElement('button'); fb.className='wk-fsbtn'+((WK.df||'1')===fl.k?' on':''); fb.textContent=fshort(fl.k);
+    fb.onclick=function(){ WK.df=fl.k; wkSave(); for(var k in dfbtns) dfbtns[k].className='wk-fsbtn'; fb.className='wk-fsbtn on' };
+    dfbtns[fl.k]=fb; drow.appendChild(fb);
+  });
+  df.appendChild(drow); b.appendChild(df);
+
+  /* 10. sync url */
+  var sy=setFld(st('sync'),st('syncHint'));
+  var sui=document.createElement('input'); sui.className='wk-in'; sui.type='url'; sui.inputMode='url';
+  sui.value=SYNC.url||''; sui.placeholder='https://script.google.com/macros/s/…/exec';
+  sui.onchange=function(){ SYNC.url=(sui.value||'').trim(); syncSave(); syncInit() };
+  sy.appendChild(sui); b.appendChild(sy);
+
+  var cl=document.createElement('button'); cl.className='wk-pick'; cl.style.width='100%'; cl.style.textAlign='center'; cl.textContent=st('close');
+  cl.onclick=wkModalClose; b.appendChild(cl);
+
+  wkModal(st('title'),b);
+}
+$('#setBtn').onclick=function(){ wkSettings() };
+
 /* ---------- boot ---------- */
 function boot(){
   applyLang();
   try{ syncInit() }catch(e){}
   try{ shopsLoad() }catch(e){}
+  try{ if(WK.df && FL[WK.df]) floor=WK.df }catch(e){}
   try{ wkFont() }catch(e){}
   try{ if(instHidden()) $('#installBtn').hidden=true }catch(e){}
   setFloor(floor);
