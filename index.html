@@ -3086,6 +3086,45 @@ function wkNearCheck(){
   });
   if(best) wkNearPrompt(best);
 }
+function denyStart(pl){
+  var unit=placeUnitId(pl);
+  if(!unit){ wkNote(addT('fixNone')); return }
+  var cur=pl.name||pl.n||'';
+  var b=document.createElement('div');
+  var nm=document.createElement('div'); nm.className='add-name'; nm.textContent=dsp(cur);
+  b.appendChild(nm);
+  var hint=document.createElement('div'); hint.className='wk-note'; hint.textContent=addT('denyHint');
+  b.appendChild(hint);
+  var inp=document.createElement('input'); inp.className='wk-in'; inp.dir='auto';
+  inp.placeholder=addT('renamePh'); inp.value='';
+  b.appendChild(inp);
+  var msg=document.createElement('div'); msg.className='add-msg';
+  var send=document.createElement('button'); send.className='add-go'; send.textContent=addT('denySend');
+  send.onclick=function(){
+    var nv=String(inp.value||'').replace(/\s+/g,' ').trim();
+    if(nv.length<2){ msg.className='add-msg bad'; msg.textContent=addT('renameShort'); return }
+    if(nv===cur){ msg.className='add-msg bad'; msg.textContent=addT('renameSame'); return }
+    send.disabled=true; msg.className='add-msg'; msg.textContent=addT('sending');
+    var fl=pl.f||pl.floor||floor||'1';
+    syncSend('report',{unit:unit,name:nv,floor:fl},function(res){
+      send.disabled=false;
+      if(res&&res.offline){ msg.className='add-msg bad'; msg.textContent=addT('offline'); return }
+      if(res&&(res.failed||res.ok===false)){ msg.className='add-msg bad'; msg.textContent=addT('fail'); return }
+      if(res&&res.applied){
+        msg.className='add-msg'; msg.textContent=addT('renameDone');
+        try{ syncInit() }catch(e){}
+        return;
+      }
+      var need=(res&&typeof res.need==='number')?res.need:null;
+      if(need===null) need=Math.max(0,5-((res&&typeof res.count==='number')?res.count:1));
+      msg.className='add-msg';
+      msg.textContent=addT('renameSaved').replace('{n}', need===1?addT('need1'):addT('needN').replace('{n}',String(need)));
+    });
+  };
+  b.appendChild(send);
+  b.appendChild(msg);
+  wkModal(addT('denyTitle'),b,function(){ try{ inp.focus() }catch(e){} });
+}
 function wkNearPrompt(pl){
   var unit=placeUnitId(pl);
   WK_NEAR_SEEN[unit]=1;
@@ -3106,9 +3145,10 @@ function wkNearPrompt(pl){
     });
   };
   n.onclick=function(){
-    done(addT('nearDenied'));
+    done('');
     wkDenyAdd(unit);
     syncSend('vote',{unit:unit,vote:'no'},function(){});
+    try{ denyStart(pl) }catch(e){}
   };
   x.onclick=function(){ wkSkipAdd(unit); done(addT('nearSkip')) };
   el.appendChild(y); el.appendChild(n); el.appendChild(x);
@@ -3758,7 +3798,8 @@ var ADDT={
    okSaved:'اتسجل. باقي {n} من ناس تانية عشان يظهر على الخريطة للكل',
    one:'تأكيد واحد', need1:'تأكيد واحد', needN:'{n} تأكيد', fail:'مش عارف أوصل، جرّب تاني', offline:'المزامنة مش متظبطة — الإضافة مش هتوصل',
    noPos:'مفيش مكان متسجل', userPlace:'مضاف من مستخدم', nearQ:'لتحسين الخدمة، من فضلك أكد المكان أو انفيه',
-   nearYes:'أكد', nearNo:'انفي', nearSkipBtn:'تخطى', nearDenied:'تم النفي', denyTag:'نفي', nearThanks:'تمام، شكرًا', nearSkip:'مش هنبعت حاجة — مش هنسألك تاني', nearVerified:'اتأكد المكان ✓',
+   nearYes:'أكد', nearNo:'انفي', nearSkipBtn:'تخطى', nearDenied:'تم النفي', denyTag:'نفي',
+   denyTitle:'اكتب الاسم الجديد', denyHint:'اكتب الاسم الجديد للمكان ده. لو ناس من أجهزة مختلفة كتبوا نفس الاسم، الاسم بيتغيّر للكل.', denySend:'ابعت الاسم', nearThanks:'تمام، شكرًا', nearSkip:'مش هنبعت حاجة — مش هنسألك تاني', nearVerified:'اتأكد المكان ✓',
    fix:'صحّح المكان', fixSub:'لو المكان متسجل في غلط أو اتنقل — اقف في مكانه الصح وحدده',
    fixNow:'مكانه الحالي', fixNew:'المكان الجديد', fixFrom:'على بعد', fixSend:'أرسل التصحيح',
    fixSaved:'اتسجل التصحيح · باقي {n}', fixDone:'اتحرك المكان على الخريطة',
@@ -3781,7 +3822,8 @@ var ADDT={
    okSaved:'Saved. {n} from other people and it shows on the map for everyone',
    one:'one', need1:'one more confirmation', needN:'{n} more confirmations', fail:'Could not reach the server, try again', offline:'Sync is not set up — the addition will not be sent',
    noPos:'no position recorded', userPlace:'added by a user', nearQ:'To improve the map, please confirm this place or deny it',
-   nearYes:'Confirm', nearNo:'Deny', nearSkipBtn:'Skip', nearDenied:'Denied', denyTag:'denies', nearThanks:'Thanks', nearSkip:'Nothing sent — we will not ask again', nearVerified:'Place confirmed ✓',
+   nearYes:'Confirm', nearNo:'Deny', nearSkipBtn:'Skip', nearDenied:'Denied', denyTag:'denies',
+   denyTitle:'Type the new name', denyHint:'Type the new name for this place. When people on different devices agree, the name changes for everyone.', denySend:'Send the name', nearThanks:'Thanks', nearSkip:'Nothing sent — we will not ask again', nearVerified:'Place confirmed ✓',
    fix:'Correct the location', fixSub:'If it is in the wrong spot or moved — stand at the right spot and set it',
    fixNow:'current spot', fixNew:'new spot', fixFrom:'about', fixSend:'Send the correction',
    fixSaved:'Correction saved · {n}', fixDone:'The place moved on the map',
