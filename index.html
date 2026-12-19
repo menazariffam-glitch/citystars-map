@@ -3036,7 +3036,6 @@ $('#wkSet').onclick=function(){
     if(d>0.5){ WK.cal=d/10; wkSave(); upd(); ci.value=''; ci.placeholder=(lang==='ar'?'اتحفظت ✓':'saved ✓') }
   };
   ab.onclick=function(){ wkAutoSteps(!WK.auto); ab.textContent=WK.auto?'شغال':'مقفول' };
-  alb.onclick=function(){ wkAlign(); wkModalClose() };
   rs.onclick=function(){ WK={h:175,stride:0,cal:0,s:(NAVD.s||0.1),auto:WK.auto,fs:(WK.fs==null?1:+WK.fs)}; wkSave(); hi.value=175; si2.value=wkS(); wkFont(); upd() };
   wkModal(lang==='ar'?'إعدادات المشي':'Walking settings',b,upd);
 };
