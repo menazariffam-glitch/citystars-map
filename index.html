@@ -3953,7 +3953,7 @@ function mcTap(){
   try{ wkCompassFix() }catch(e){}
 }
 try{ document.getElementById('mapCompass').onclick=mcTap }catch(e){}
-try{ if(!wkNeedPerm()) wkCompassOn() }catch(e){}
+try{ wkCompassOn() }catch(e){}   /* ask at boot; a phone that needs a gesture answers on the first tap */
 try{ setInterval(mcDraw,400); mcDraw() }catch(e){}
 
 /* ---------- «صحّح الاسم»: fix the name of a place ---------- */
