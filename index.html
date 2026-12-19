@@ -373,7 +373,9 @@ body.walkRun main{background:linear-gradient(180deg,#fdf3dc 0%,#f8ecd2 100%)}
 .zoomctl #mapCompass{width:44px;height:auto;border-radius:14px;padding:2px 0 3px;display:flex;flex-direction:column;align-items:center;gap:1px;background:#fffdf7;box-shadow:0 4px 12px rgba(6,42,62,.22)}
 .zoomctl #mapCompass svg{width:36px;height:36px;display:block}
 .zoomctl #mapCompass.off svg{opacity:.42}
-#mcTxt{font-size:8.5px;line-height:1.05;color:#5b6b77;max-width:44px;text-align:center;white-space:normal;overflow-wrap:normal}
+#mcTxt{font-size:8.5px;line-height:1.05;color:#5b6b77;max-width:46px;text-align:center;white-space:nowrap;overflow:hidden}
+#mapCompass #mcNo{display:none}
+#mapCompass.off #mcNo{display:block}
 #mapCompass.off #mcTxt{color:#8a97a1}
 #pill{background:var(--red);color:#fff;box-shadow:0 6px 16px rgba(180,40,30,.35)}
 #pill:after{border-top-color:var(--red)}
@@ -458,6 +460,7 @@ body.walkRun main{background:linear-gradient(180deg,#fdf3dc 0%,#f8ecd2 100%)}
           <path d="M24 40 L19.4 23 L24 25.6 L28.6 23 Z" fill="#9fb0bd"></path>
         </g>
         <circle cx="24" cy="24" r="2.1" fill="#0e5c86"></circle>
+        <line id="mcNo" x1="10" y1="38" x2="38" y2="10" stroke="#9aa8b3" stroke-width="2.6" stroke-linecap="round"></line>
       </svg>
       <span id="mcTxt"></span>
     </button>
@@ -1264,6 +1267,54 @@ function arName(n){
 }
 function dsp(n){ return (lang==='ar')?arName(n):(n||'') }
 
+/* --- forgiving keys: how a name sounds, not how it is spelled --- */
+var L2A2=[['sh','\u0634'],['ch','\u062a\u0634'],['th','\u062b'],['kh','\u062e'],['gh','\u063a'],['ph','\u0641'],['oo','\u0648'],['ee','\u064a'],['ou','\u0648'],['ea','\u064a'],['ck','\u0643'],['qu','\u0643'],['ss','\u0633'],['tt','\u062a'],['ll','\u0644'],['mm','\u0645'],['nn','\u0646'],['bb','\u0628'],['dd','\u062f'],['rr','\u0631']];
+var L2A1={a:'\u0627',b:'\u0628',c:'\u0643',d:'\u062f',e:'\u064a',f:'\u0641',g:'\u062c',h:'\u0647',i:'\u064a',j:'\u062c',k:'\u0643',l:'\u0644',m:'\u0645',n:'\u0646',o:'\u0648',p:'\u0628',q:'\u0642',r:'\u0631',s:'\u0633',t:'\u062a',u:'\u0648',v:'\u0641',w:'\u0648',x:'\u0643\u0633',y:'\u064a',z:'\u0632'};
+var A2L2={'\u0627':'a','\u0623':'a','\u0625':'a','\u0622':'a','\u0628':'b','\u062a':'t','\u062b':'th','\u062c':'g','\u062d':'h','\u062e':'kh','\u062f':'d','\u0630':'z','\u0631':'r','\u0632':'z','\u0633':'s','\u0634':'sh','\u0635':'s','\u0636':'d','\u0637':'t','\u0638':'z','\u0639':'a','\u063a':'gh','\u0641':'f','\u0642':'k','\u0643':'k','\u0644':'l','\u0645':'m','\u0646':'n','\u0647':'h','\u0648':'w','\u064a':'y','\u0649':'a','\u0629':'a','\u0621':'','\u0626':'','\u0624':''};
+function latToAr(str){
+  var t=String(str||'').toLowerCase(), out='';
+  for(var i=0;i<t.length;i++){
+    var two=t.substr(i,2), hit=null;
+    for(var j=0;j<L2A2.length;j++){ if(two===L2A2[j][0]){ hit=L2A2[j][1]; break } }
+    if(hit){ out+=hit; i++; continue }
+    var c=t.charAt(i);
+    if(L2A1[c]) out+=L2A1[c];
+  }
+  return out;
+}
+function arToLat(str){
+  var t=String(str||''), out='';
+  for(var i=0;i<t.length;i++){
+    var c=t.charAt(i);
+    out+= (A2L2[c]!==undefined)? A2L2[c] : (/[a-z0-9]/.test(c)? c : '');
+  }
+  return out;
+}
+/* the sound of a name: lowercase latin, repeats collapsed, vowels dropped */
+function cons(str){
+  var t=String(str||'');
+  if(/[\u0600-\u06FF]/.test(t)) t=arToLat(t);
+  t=t.toLowerCase().replace(/[^a-z0-9]/g,'');
+  if(!t) return '';
+  t=t.replace(/(.)\1+/g,'$1');
+  return t.replace(/[aeiouy]/g,'');
+}
+function lev2(a,b){
+  if(a===b) return 0;
+  var la=a.length, lb=b.length;
+  if(Math.abs(la-lb)>2) return 9;
+  var prev=null, cur=[], i, j;
+  for(j=0;j<=lb;j++) cur[j]=j;
+  for(i=1;i<=la;i++){
+    prev=cur.slice();
+    cur[0]=i;
+    for(j=1;j<=lb;j++){
+      var cost=(a.charAt(i-1)===b.charAt(j-1))?0:1;
+      cur[j]=Math.min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost);
+    }
+  }
+  return cur[lb];
+}
 function norm(s){
   s=(s||'').toLowerCase();
   try{ s=s.normalize('NFD').replace(/[\u0300-\u036f]/g,'') }catch(e){}
@@ -1276,8 +1327,8 @@ function norm(s){
   s=s.replace(/[^a-z0-9\u0621-\u064a]+/g,' ').replace(/\s+/g,' ').trim();
   return s.split(' ').map(function(t){ return (t.length>3 && t.indexOf('\u0627\u0644')===0) ? t.slice(2) : t }).join(' ');
 }
-var IDX=STORES.map(function(st,i){ return {i:i,n:norm(st.n),a:norm(arAlias(st.n)),d:norm(arName(st.n))} });
-function rebuildIndex(){ IDX=STORES.map(function(st,i){ return {i:i,n:norm(st.n),a:norm(arAlias(st.n)),d:norm(arName(st.n))} }) }
+var IDX=STORES.map(function(st,i){ return {i:i,n:norm(st.n),a:norm(arAlias(st.n)),d:norm(arName(st.n)),x:cons(st.n),y:cons(arAlias(st.n)),z:cons(arName(st.n))} });
+function rebuildIndex(){ IDX=STORES.map(function(st,i){ return {i:i,n:norm(st.n),a:norm(arAlias(st.n)),d:norm(arName(st.n)),x:cons(st.n),y:cons(arAlias(st.n)),z:cons(arName(st.n))} }) }
 function sScore(t,nq,toks,minSub){
   if(!t) return 0;
   if(t===nq) return 100;
@@ -1290,6 +1341,7 @@ function sScore(t,nq,toks,minSub){
 function search(text){
   var nq=norm(text); if(!nq) return [];
   var toks=nq.split(' '), out=[];
+  var qk=cons(text); var qtoks=qk.split(' ');
   for(var k=0;k<IDX.length;k++){
     var it=IDX[k];
     var s=sScore(it.n,nq,toks,4);
@@ -1306,6 +1358,28 @@ function search(text){
         if(okA) cov=Math.max(cov, ks.length/Math.max(1,ka.length));
         if(okN) cov=Math.max(cov, ks.length/Math.max(1,kn.length));
         if(cov) s=20+Math.round(8*cov);
+      }
+    }
+    if(!s && qk){
+      /* the same name written the way it sounds, in either script */
+      var sx=sScore(it.x,qk,qtoks,3), sy2=sScore(it.y,qk,qtoks,3), sz=sScore(it.z,qk,qtoks,3);
+      var sm=Math.max(sx,sy2,sz);
+      if(sm>0) s=Math.max(0,Math.round(sm*0.75));
+      else if(qk.length>=4){
+        var best=9, cand=[it.x,it.y,it.z];
+        for(var ci=0;ci<cand.length;ci++){
+          if(!cand[ci]) continue;
+          var d1=lev2(qk,cand[ci]);
+          if(d1<best) best=d1;
+          if(cand[ci].length>=4 && qk.length>=4){
+            for(var p=0;p+4<=qk.length;p++){
+              var seg=qk.substr(p,4), dd=lev2(seg,cand[ci].substr(0,4));
+              if(dd<best-1) best=dd+1;
+            }
+          }
+        }
+        if(best<=1) s=34;
+        else if(best===2) s=22;
       }
     }
     if(s) out.push([s,k]);
@@ -3959,8 +4033,8 @@ function moveCaptured(loc){
   wkModal(addT('fix'),b);
 }
 /* ---------- compass marker on the map ---------- */
-var MC_TXT={ar:{n:'ش',e:'ق',s:'ج',w:'غ',off:'مفيش بوصلة',cal:'حرّك الموبايل على شكل ٨'},
-            en:{n:'N',e:'E',s:'S',w:'W',off:'no compass',cal:'move the phone in a figure 8'}};
+var MC_TXT={ar:{n:'ش',e:'ق',s:'ج',w:'غ',off:'',cal:'حرّك ٨'},
+            en:{n:'N',e:'E',s:'S',w:'W',off:'',cal:'figure-8'}};
 var wkAutoFixAt=0;
 function mcAutoFix(){
   /* a wobbling compass is re-locked by itself: drop the old smoothing and let it settle */
