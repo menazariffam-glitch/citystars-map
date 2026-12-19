@@ -144,6 +144,32 @@ body.sheetOpen #sheet{transform:translateY(0)}
 .sh-floors{display:flex;gap:6px;margin-top:12px;flex-wrap:wrap;align-items:center}
 .sh-floors .chip{height:30px;font-size:calc(12.5px * var(--wfs,1));background:#f1f6fa;border:1px solid var(--line)}
 .sh-floors .chip.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.cat.add{background:var(--navy);color:#fff;border-color:var(--navy);font-weight:800}
+.add-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.add-cat{padding:12px 10px;border-radius:12px;border:1px solid var(--line);background:#f7fafc;
+  font-weight:700;font-size:calc(13px * var(--wfs,1));color:#133a5a}
+.add-cat:active{background:#e8f1f8}
+.add-name{font-size:calc(16px * var(--wfs,1));font-weight:800;color:var(--navy);margin:2px 0 6px;text-align:center}
+.add-note{background:#fdf3e2;color:#8a5a12;border-radius:10px;padding:9px 11px;
+  font-size:calc(12.5px * var(--wfs,1));font-weight:700;margin:10px 0;text-align:center}
+.add-note.big{font-size:calc(13.5px * var(--wfs,1));background:#fdf6e3;border:1px solid #efe0bf}
+.add-loc{background:#eef4f9;color:#37536a;border-radius:10px;padding:9px 11px;
+  font-size:calc(12.5px * var(--wfs,1));font-weight:600;margin:8px 0;text-align:center}
+.add-go{width:100%;margin-top:12px;background:var(--navy);color:#fff;border-radius:13px;padding:13px;
+  font-weight:800;font-size:calc(14px * var(--wfs,1));border:0}
+.add-go:disabled{opacity:.6}
+.add-msg{text-align:center;font-size:calc(13px * var(--wfs,1));font-weight:700;color:#1d6b38;margin-top:10px;min-height:18px}
+.add-msg.bad{color:#9b2b2b}
+.sh-info{margin-top:12px;display:flex;flex-direction:column;gap:9px}
+.sh-row{display:flex;align-items:center;gap:9px;font-size:calc(13px * var(--wfs,1));color:#23384a;flex-wrap:wrap}
+.sh-row .ic{width:18px;text-align:center;opacity:.85;flex:none}
+.sh-row a{color:var(--navy);font-weight:700;text-decoration:none;border-bottom:1px solid rgba(19,58,90,.25)}
+.sh-open{border-radius:8px;padding:3px 8px;font-size:calc(11.5px * var(--wfs,1));font-weight:700}
+.sh-open.on{background:#e6f5ea;color:#1d6b38}
+.sh-open.off{background:#fdeaea;color:#9b2b2b}
+.sh-srv{display:flex;gap:6px;flex-wrap:wrap}
+.sh-srv span{background:#eef4f9;color:#37536a;border-radius:8px;padding:4px 9px;font-size:calc(12px * var(--wfs,1));font-weight:600}
+.sh-none{color:var(--muted);font-size:calc(12.5px * var(--wfs,1))}
 
 @media (prefers-reduced-motion: reduce){
   *{transition:none !important;animation:none !important}
@@ -411,6 +437,7 @@ body.walkRun main{background:linear-gradient(180deg,#fdf3dc 0%,#f8ecd2 100%)}
   </div>
   <div class="sh-meta" id="shMeta"></div>
   <div class="sh-floors" id="shFloors"></div>
+  <div class="sh-info" id="shInfo"></div>
   <button class="sh-go" id="shGo">مشي لهنا</button>
 </section>
 
@@ -681,6 +708,7 @@ function setFloor(k){
   applyVb();
   renderChips();
   if(typeof navAttach==='function') navAttach();
+  try{ placesDraw() }catch(e){}
 }
 function renderChips(){
   var box=$('#chips'); box.innerHTML='';
@@ -850,13 +878,101 @@ function storeFloors(st){
   out.sort(function(a,b){ return ORDER.indexOf(a)-ORDER.indexOf(b) });
   return out;
 }
+/* ---------- shop details: hours / phone / services ---------- */
+var SHOPS={};   /* unit id -> {h: hours, p: phone, s: services, w: website} */
+function shopsApply(list){
+  if(!list) return 0;
+  var n=0;
+  if(list instanceof Array){
+    list.forEach(function(o){
+      if(!o||!o.unit) return;
+      SHOPS[o.unit]={h:o.h||o.hours||'',p:o.p||o.phone||'',s:o.s||o.services||'',w:o.w||o.website||''};
+      n++;
+    });
+  }else if(typeof list==='object'){
+    for(var k in list){ if(list[k]){ SHOPS[k]=list[k]; n++ } }
+  }
+  return n;
+}
+function shHoursToday(h){
+  if(!h) return null;
+  var v=h;
+  if(typeof v==='object'){
+    var dows=['sun','mon','tue','wed','thu','fri','sat'];
+    v=v[dows[new Date().getDay()]]||v.all||'';
+  }
+  v=String(v).trim();
+  if(!v) return null;
+  var m=/(\d{1,2})(?::(\d{2}))?\s*(?:-|\u2013|to|\u0644\u0649)\s*(\d{1,2})(?::(\d{2}))?/.exec(v);
+  if(!m) return {text:v,open:null};
+  var a=parseInt(m[1],10)*60+parseInt(m[2]||'0',10);
+  var b=parseInt(m[3],10)*60+parseInt(m[4]||'0',10);
+  var now=new Date(), cur=now.getHours()*60+now.getMinutes();
+  var open=(b<=a)?(cur>=a||cur<b):(cur>=a&&cur<b);
+  return {text:v,open:open};
+}
+function shRefresh(){ try{ if(sel && document.body.classList.contains('sheetOpen')) showSheet(sel.si,sel.ui) }catch(e){} }
+function shRenderDetails(unit){
+  var el=$('#shInfo'); if(!el) return;
+  el.innerHTML='';
+  var ar=(lang==='ar'), d=unit?SHOPS[unit]:null;
+  if(!d){
+    var any=false; for(var kk in SHOPS){ any=true; break }
+    if(!any) return;
+    var e=document.createElement('div'); e.className='sh-none';
+    e.textContent=ar?'مفيش تفاصيل (مواعيد / تليفون / خدمات) للمحل ده لسه':'No hours, phone or services yet for this store';
+    el.appendChild(e); return;
+  }
+  var hr=shHoursToday(d.h);
+  if(hr){
+    var r=document.createElement('div'); r.className='sh-row';
+    var i1=document.createElement('span'); i1.className='ic'; i1.textContent='\uD83D\uDD52'; r.appendChild(i1);
+    var t1=document.createElement('span'); t1.dir='ltr'; t1.textContent=hr.text; r.appendChild(t1);
+    if(hr.open!==null){
+      var b1=document.createElement('span'); b1.className='sh-open '+(hr.open?'on':'off');
+      b1.textContent=hr.open?(ar?'مفتوح دلوقتي':'Open now'):(ar?'مقفول دلوقتي':'Closed now');
+      r.appendChild(b1);
+    }
+    el.appendChild(r);
+  }
+  if(d.p){
+    var r2=document.createElement('div'); r2.className='sh-row';
+    var i2=document.createElement('span'); i2.className='ic'; i2.textContent='\uD83D\uDCDE'; r2.appendChild(i2);
+    var a2=document.createElement('a'); a2.href='tel:'+String(d.p).replace(/[^0-9+]/g,'');
+    a2.textContent=d.p; a2.dir='ltr'; r2.appendChild(a2);
+    el.appendChild(r2);
+  }
+  var svc=(d.s instanceof Array)?d.s:String(d.s||'').split(/[,|\u060C]/);
+  svc=svc.map(function(x){ return String(x).trim() }).filter(function(x){ return !!x });
+  if(svc.length){
+    var r3=document.createElement('div'); r3.className='sh-row';
+    var i3=document.createElement('span'); i3.className='ic'; i3.textContent='\u2713'; r3.appendChild(i3);
+    var w3=document.createElement('div'); w3.className='sh-srv';
+    svc.forEach(function(x){ var sp=document.createElement('span'); sp.textContent=x; w3.appendChild(sp) });
+    r3.appendChild(w3); el.appendChild(r3);
+  }
+  if(d.w){
+    var r4=document.createElement('div'); r4.className='sh-row';
+    var i4=document.createElement('span'); i4.className='ic'; i4.textContent='\uD83C\uDF10'; r4.appendChild(i4);
+    var a4=document.createElement('a'); a4.href=String(d.w); a4.target='_blank'; a4.rel='noopener';
+    a4.textContent=ar?'الموقع':'Website'; r4.appendChild(a4);
+    el.appendChild(r4);
+  }
+}
+function shopsLoad(){
+  fetch('shops.json?t='+Date.now(),{cache:'no-store'}).then(function(r){ return r.json() })
+    .then(function(j){ var n=shopsApply(j&&j.shops?j.shops:j); if(n) shRefresh() })
+    .catch(function(){});
+}
 function showSheet(si,ui){
   var st=STORES[si], u=st.u[ui]||null, fs=storeFloors(st);
   $('#shName').textContent=dsp(st.n);
   var meta=$('#shMeta'); meta.innerHTML='';
   var fl=$('#shFloors'); fl.innerHTML='';
+  var info=$('#shInfo'); if(info) info.innerHTML='';
   if(!u || !u.f){
     var w=document.createElement('span'); w.className='tag warn'; w.textContent=T[lang].noLoc; meta.appendChild(w);
+    shRenderDetails(st.u&&st.u[0]?st.u[0].i:null);
     document.body.classList.add('sheetOpen'); return;
   }
   var t1=document.createElement('span'); t1.className='tag';
@@ -874,6 +990,7 @@ function showSheet(si,ui){
       fl.appendChild(b);
     });
   }
+  shRenderDetails(u.i||(st.u[0]&&st.u[0].i)||null);
   document.body.classList.add('sheetOpen');
 }
 $('#shClose').onclick=function(){ clearSel(true) };
@@ -1996,6 +2113,10 @@ function wkSetLoc(p, facing, name){
   wkDraw(); wkZoomLoc();
 }
 function wkAfterLoc(){
+  if(wkAddCapture){
+    if(Date.now()-wkAddAt>600000){ wkAddCapture=null }
+    else { var cb=wkAddCapture; wkAddCapture=null; try{ cb(wkLoc) }catch(e){}; return }
+  }
   if(wkLocPurpose==='nearest'){ wkLocPurpose=null; try{ showNearest() }catch(e){}; return }
   if(!wkTo) wkPickDestAndGo();
 }
@@ -2006,6 +2127,7 @@ function wkZoomLoc(){
   setTimeout(wkDraw,480);
 }
 function wkFinishLoc(v, PA, rightSi, kind){
+  wkLocRefSi=(rightSi===undefined?null:rightSi);
   var facing=null;
   if(kind==='self' && v.si!==undefined && NAVD.dest[String(v.si)]){
     var B2=NAVD.dest[String(v.si)].c, u2=wkTangentAt(PA);
@@ -2660,12 +2782,15 @@ function syncInit(){
   var u=SYNC.url+(SYNC.url.indexOf('?')<0?'?':'&')+'t='+Date.now();
   fetch(u,{method:'GET'}).then(function(r){ return r.json() }).then(function(j){
     if(j&&j.overrides){ var n=syncApply(j.overrides); if(n) wkNote(lang==='ar'?'الخريطة اتحدّثت ('+n+')':'Map updated ('+n+')') }
+    if(j&&j.shops){ if(shopsApply(j.shops)) shRefresh() }
+    if(j&&j.places){ var np=placesApply(j.places); if(np) wkNote(lang==='ar'?'الخريطة اتحدّثت ('+np+')':'Map updated ('+np+')') }
   }).catch(function(){});
 }
 function syncSend(action,data,cb){
   cb=cb||function(){};
   if(!SYNC.url){ cb({offline:true}); return }
-  var body={action:action,dev:SYNC.dev,floor:'1',unit:(data&&data.unit)||'',name:(data&&data.name)||'',old:(data&&data.old)||'',ts:Date.now()};
+  var body={action:action,dev:SYNC.dev,floor:(data&&data.floor)||'1',unit:(data&&data.unit)||'',name:(data&&data.name)||'',old:(data&&data.old)||'',ts:Date.now()};
+  ['cat','sub','x','y','ref'].forEach(function(k){ if(data&&data[k]!==undefined&&data[k]!==null) body[k]=data[k] });
   fetch(SYNC.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)})
     .then(function(r){ return r.json() }).then(function(j){ cb(j||{}) })
     .catch(function(){ cb({failed:true}) });
@@ -2960,6 +3085,7 @@ function catHas(n,k){
 function catInit(){
   CATOF={};
   STORES.forEach(function(st,si){
+    if(st.cat){ CATOF[si]=st.cat; return }
     var n=(st.n||'').toLowerCase(), i, j;
     for(i=0;i<CATS.length;i++){
       var c=CATS[i];
@@ -2978,6 +3104,10 @@ function catName(c){ return (lang==='ar')?c.ar:c.en }
 function renderCats(){
   var box=$('#cats'); if(!box) return;
   box.innerHTML='';
+  var ab=document.createElement('button');
+  ab.className='cat add'; ab.textContent='+ '+addT('btn');
+  ab.onclick=function(){ addOpen() };
+  box.appendChild(ab);
   CATS.forEach(function(c){
     var b=document.createElement('button');
     b.className='cat'+(activeCat===c.id?' on':'');
@@ -3197,10 +3327,295 @@ function wkCompassFix(){
   wkModal(ar?'البوصلة':'Compass', b);
 }
 
+/* ---------- «إضافة معلومة»: add a place the map is missing ---------- */
+var PLACES=[];                 /* places merged from the backend */
+var wkAddCapture=null, wkAddAt=0, wkLocRefSi=null;
+var ADD={cat:null,sub:null,name:'',p:null,floor:'1',ref:'',refName:'',dist:0,dir:''};
+
+var ADDT={
+ ar:{btn:'إضافة معلومة', pickCat:'نوع المكان', pickSub:'التصنيف الفرعي', nameQ:'اسم المكان',
+   namePh:'اكتب اسم المكان زي ما هو مكتوب على اللافتة', next:'كمّل', back:'رجوع', other:'حاجة تانية',
+   mustStand:'لازم تكون واقف في المكان الجديد وقت الإضافة',
+   posTitle:'حدّد مكانك', posBody:'عشان نعرف مكان المكان الجديد، حدّد انت واقف فين دلوقتي: اختار المكان اللي جنبك، وبعدها اللي على يمينك.',
+   posGo:'حدّد مكانك دلوقتي', needPos:'مينفعش نضيف مكان من غير مكان — جرّب تحدد تاني',
+   confirm:'تأكيد الإضافة', near:'جنب', away:'على بعد', m:'م',
+   dirN:'ناحية الشمال', dirS:'ناحية الجنوب', dirE:'ناحية الشرق', dirW:'ناحية الغرب',
+   send:'أرسل الإضافة', again:'حدّد مكانك تاني', sending:'بيتبعت…',
+   okApplied:'تمت الإضافة — المكان بقى على الخريطة',
+   okSaved:'اتسجل. باقي {n} تأكيد من ناس تانية عشان يظهر على الخريطة للكل',
+   one:'تأكيد واحد', fail:'مش عارف أوصل، جرّب تاني', offline:'المزامنة مش متظبطة — الإضافة مش هتوصل',
+   noPos:'مفيش مكان متسجل'},
+ en:{btn:'Add a place', pickCat:'Type of place', pickSub:'Subcategory', nameQ:'Place name',
+   namePh:'Type the name exactly as it appears on the sign', next:'Next', back:'Back', other:'Other',
+   mustStand:'You must be standing at the new place while adding it',
+   posTitle:'Set your spot', posBody:'To place it on the map, first show where you are: pick the place next to you, then the one on your right.',
+   posGo:'Set my spot now', needPos:'A place cannot be added without a position — try again',
+   confirm:'Confirm the addition', near:'next to', away:'about', m:'m',
+   dirN:'to the north', dirS:'to the south', dirE:'to the east', dirW:'to the west',
+   send:'Send the addition', again:'Set my spot again', sending:'Sending…',
+   okApplied:'Added — the place is on the map now',
+   okSaved:'Saved. {n} more confirmation(s) from other people and it shows on the map for everyone',
+   one:'one', fail:'Could not reach the server, try again', offline:'Sync is not set up — the addition will not be sent',
+   noPos:'no position recorded'}
+};
+function addT(k){ return ADDT[lang==='ar'?'ar':'en'][k] }
+var ADD_SUB={
+ food:['كافيه','مطعم','حلويات','وجبات سريعة','عصير','آيس كريم'],
+ mobile:['موبايلات','لابتوب','إكسسوارات','صيانة'],
+ fashion:['ملابس حريمي','ملابس رجالي','ملابس أطفال','عبايات'],
+ shoes:['أحذية','شنط','حقائب سفر'],
+ beauty:['عطور','مكياج','عناية بالبشرة','صالون'],
+ jewel:['مجوهرات','ساعات','فضة'],
+ pharmacy:['صيدلية'],
+ market:['سوبرماركت','بقالة'],
+ bank:['بنك','صراف آلي'],
+ kids:['ألعاب','ملابس أطفال','مستلزمات بيبي'],
+ sport:['ملابس رياضية','أدوات رياضية','جيم'],
+ home:['أثاث','مكتبة','أدوات منزلية'],
+ fun:['سينما','ألعاب','ترفيه'],
+ optic:['نظارات طبية','نظارات شمسية'],
+ telecom:['خطوط وشريحات','خدمة عملاء'],
+ atm:['صراف آلي']
+};
+function addCatLabel(id){
+  for(var i=0;i<CATS.length;i++){ if(CATS[i].id===id) return catName(CATS[i]) }
+  return '';
+}
+function addOpen(){
+  wkAddCapture=null;
+  ADD={cat:null,sub:null,name:'',p:null,floor:'1',ref:'',refName:'',dist:0,dir:''};
+  try{ wkOpen() }catch(e){}
+  addStepCat();
+}
+function addStepCat(){
+  var wrap=document.createElement('div');
+  var g=document.createElement('div'); g.className='add-grid';
+  CATS.forEach(function(c){
+    if(c.id==='near') return;
+    var b=document.createElement('button'); b.className='add-cat'; b.textContent=catName(c);
+    b.onclick=function(){ ADD.cat=c.id; addStepSub() };
+    g.appendChild(b);
+  });
+  wrap.appendChild(g);
+  wkModal(addT('btn'),wrap);
+}
+function addStepSub(){
+  var wrap=document.createElement('div');
+  var h=document.createElement('div'); h.className='wk-group'; h.textContent=addCatLabel(ADD.cat);
+  wrap.appendChild(h);
+  var subs=(ADD_SUB[ADD.cat]||[]).concat([addT('other')]);
+  subs.forEach(function(sub){
+    var b=document.createElement('button'); b.className='wk-item';
+    b.innerHTML='<span class="ic">&#9679;</span><span dir="auto">'+sub+'</span>';
+    b.onclick=function(){ ADD.sub=sub; addStepName() };
+    wrap.appendChild(b);
+  });
+  var back=document.createElement('button'); back.className='wk-item wk-back';
+  back.innerHTML='<span class="ic">&#8250;</span><span>'+addT('back')+'</span>';
+  back.onclick=addStepCat;
+  wrap.appendChild(back);
+  wkModal(addT('pickSub'),wrap);
+}
+function addStepName(){
+  var wrap=document.createElement('div');
+  var crumb=document.createElement('div'); crumb.className='wk-group';
+  crumb.textContent=addCatLabel(ADD.cat)+' · '+ADD.sub;
+  wrap.appendChild(crumb);
+  var inp=document.createElement('input'); inp.className='wk-in'; inp.dir='auto';
+  inp.placeholder=addT('namePh'); inp.value=ADD.name||'';
+  wrap.appendChild(inp);
+  var note=document.createElement('div'); note.className='add-note'; note.textContent=addT('mustStand');
+  wrap.appendChild(note);
+  var go=document.createElement('button'); go.className='add-go'; go.textContent=addT('next');
+  go.onclick=function(){
+    var v=(inp.value||'').trim();
+    if(v.length<2){ inp.focus(); return }
+    ADD.name=v; addStepPos();
+  };
+  wrap.appendChild(go);
+  var back=document.createElement('button'); back.className='wk-item wk-back';
+  back.innerHTML='<span class="ic">&#8250;</span><span>'+addT('back')+'</span>';
+  back.onclick=addStepSub;
+  wrap.appendChild(back);
+  wkModal(addT('nameQ'),wrap,function(){ setTimeout(function(){ try{ inp.focus() }catch(e){} },80) });
+}
+function addStepPos(){
+  var wrap=document.createElement('div');
+  var nm=document.createElement('div'); nm.className='add-name'; nm.textContent=ADD.name;
+  wrap.appendChild(nm);
+  var note=document.createElement('div'); note.className='add-note big'; note.textContent=addT('mustStand');
+  wrap.appendChild(note);
+  var body=document.createElement('div'); body.className='wk-note'; body.textContent=addT('posBody');
+  wrap.appendChild(body);
+  var go=document.createElement('button'); go.className='add-go'; go.textContent=addT('posGo');
+  go.onclick=addRunLoc;
+  wrap.appendChild(go);
+  wkModal(addT('posTitle'),wrap);
+}
+function addRunLoc(){
+  wkModalClose();
+  wkLocRefSi=null; wkAddAt=Date.now();
+  wkAddCapture=function(loc){
+    if(!loc||!loc.p){ wkNote(addT('needPos')); addStepPos(); return }
+    ADD.p=[loc.p[0],loc.p[1]];
+    var refSi=wkLocRefSi;
+    if(refSi!==null && refSi!==undefined && STORES[refSi]){
+      var st=STORES[refSi];
+      ADD.refName=st.n;
+      ADD.ref='';
+      for(var i=0;i<st.u.length;i++){ if(st.u[i].f==='1'&&st.u[i].i){ ADD.ref=st.u[i].i; break } }
+      if(!ADD.ref && st.u[0]) ADD.ref=st.u[0].i||'';
+      ADD.floor='1';
+      var dd=NAVD.dest[String(refSi)];
+      if(dd&&dd.c){
+        var dx=ADD.p[0]-dd.c[0], dy=ADD.p[1]-dd.c[1];
+        ADD.dist=Math.round(Math.hypot(dx,dy)*wkS());
+        ADD.dir=addDirWord(dx,dy);
+      }
+    } else {
+      ADD.refName=loc.name||'';
+      ADD.ref='';
+      ADD.floor=floor||'1';
+      ADD.dist=0; ADD.dir='';
+    }
+    addStepConfirm();
+  };
+  try{ wkLocFlow() }
+  catch(e){ wkAddCapture=null; wkNote(addT('fail')) }
+}
+function addDirWord(dx,dy){
+  var ar=(lang==='ar');
+  if(Math.abs(dx)>=Math.abs(dy)) return addT(dx>0?'dirE':'dirW');
+  return addT(dy>0?'dirS':'dirN');
+}
+function addStepConfirm(){
+  var wrap=document.createElement('div');
+  var nm=document.createElement('div'); nm.className='add-name'; nm.textContent=ADD.name;
+  wrap.appendChild(nm);
+  var crumb=document.createElement('div'); crumb.className='wk-group';
+  crumb.textContent=addCatLabel(ADD.cat)+' · '+ADD.sub+' · '+floorTag(ADD.floor);
+  wrap.appendChild(crumb);
+  var loc=document.createElement('div'); loc.className='add-loc';
+  var line=addT('near')+' '+ADD.refName;
+  if(ADD.dist) line+=' · '+addT('away')+' '+ADD.dist+' '+addT('m')+(ADD.dir?(' '+ADD.dir):'');
+  loc.textContent=line;
+  wrap.appendChild(loc);
+  var note=document.createElement('div'); note.className='add-note big'; note.textContent=addT('mustStand');
+  wrap.appendChild(note);
+  var msg=document.createElement('div'); msg.className='add-msg';
+  var send=document.createElement('button'); send.className='add-go'; send.textContent=addT('send');
+  send.onclick=function(){
+    if(!ADD.p){ msg.className='add-msg bad'; msg.textContent=addT('noPos'); return }
+    send.disabled=true; msg.className='add-msg'; msg.textContent=addT('sending');
+    var payload={cat:ADD.cat,sub:ADD.sub,name:ADD.name,floor:ADD.floor,
+                 x:Math.round(ADD.p[0]*10)/10,y:Math.round(ADD.p[1]*10)/10,ref:ADD.ref};
+    syncSend('add',payload,function(res){
+      send.disabled=false;
+      if(res&&res.offline){ msg.className='add-msg bad'; msg.textContent=addT('offline'); return }
+      if(res&&res.failed){ msg.className='add-msg bad'; msg.textContent=addT('fail'); return }
+      if(res&&res.applied){
+        msg.className='add-msg'; msg.textContent=addT('okApplied');
+        try{ addPlaceLocal(payload) }catch(e){}
+      } else {
+        var need=(res&&typeof res.need==='number')?res.need:1;
+        msg.className='add-msg';
+        msg.textContent=addT('okSaved').replace('{n}', need===1?addT('one'):String(need));
+      }
+    });
+  };
+  wrap.appendChild(send);
+  var again=document.createElement('button'); again.className='wk-item wk-back';
+  again.innerHTML='<span class="ic">&#8250;</span><span>'+addT('again')+'</span>';
+  again.onclick=function(){ wkModalClose(); addRunLoc() };
+  wrap.appendChild(again);
+  wrap.appendChild(msg);
+  wkModal(addT('confirm'),wrap);
+}
+function placeUnitId(p){
+  if(p.unit) return String(p.unit);
+  return 'P_'+String(p.name||'').trim().replace(/\s+/g,'_').slice(0,40);
+}
+function placesApply(list){
+  if(!list||!list.length) return 0;
+  var added=0;
+  list.forEach(function(p){
+    if(!p||!p.name) return;
+    var unit=placeUnitId(p), f=String(p.floor||'1'), si=-1;
+    for(var i=0;i<STORES.length && si<0;i++){
+      for(var k=0;k<STORES[i].u.length;k++){ if(STORES[i].u[k].i===unit){ si=i; break } }
+    }
+    if(si>=0){
+      if(STORES[si].n!==p.name) STORES[si].n=p.name;
+      if(p.cat) STORES[si].cat=p.cat;
+      if(p.sub) STORES[si].sub=p.sub;
+    } else {
+      STORES.push({n:p.name,cat:p.cat,sub:p.sub,
+        u:[{f:f,i:unit,px:(p.x==null?null:p.x),py:(p.y==null?null:p.y),place:true}]});
+      si=STORES.length-1; added++;
+    }
+    if(p.x!=null&&p.y!=null) NAVD.dest[String(si)]={c:[p.x,p.y],r:[p.x-7,p.y-7,14,14]};
+    PLACES.push(p);
+  });
+  if(added){
+    try{ rebuildIndex() }catch(e){}
+    try{ catInit() }catch(e){}
+    try{ renderCats() }catch(e){}
+  }
+  try{ placesDraw() }catch(e){}
+  return added;
+}
+function addPlaceLocal(p){
+  if(!p) return;
+  var unit=placeUnitId(p), f=String(p.floor||'1');
+  for(var i=0;i<STORES.length;i++){
+    for(var k=0;k<STORES[i].u.length;k++){
+      if(STORES[i].u[k].i===unit) return;
+    }
+  }
+  STORES.push({n:p.name,cat:p.cat,sub:p.sub,
+    u:[{f:f,i:unit,px:p.x,py:p.y,place:true}]});
+  var si=STORES.length-1;
+  if(p.x!=null&&p.y!=null) NAVD.dest[String(si)]={c:[p.x,p.y],r:[p.x-7,p.y-7,14,14]};
+  PLACES.push(p);
+  try{ rebuildIndex() }catch(e){}
+  try{ catInit() }catch(e){}
+  try{ renderCats() }catch(e){}
+  try{ placesDraw() }catch(e){}
+}
+function placesDraw(){
+  if(typeof svg==='undefined'||!svg) return;
+  for(var i=0;i<STORES.length;i++){
+    var st=STORES[i], uu=st.u||[];
+    for(var k=0;k<uu.length;k++){
+      var u=uu[k];
+      if(!u.place||u.f!==floor||!u.i) continue;
+      if(svg.querySelector('[id="'+u.i+'"]')) continue;
+      var x=u.px, y=u.py;
+      if(x==null||y==null){ var d=NAVD.dest[String(i)]; if(d&&d.c){ x=d.c[0]; y=d.c[1] } }
+      if(x==null||y==null) continue;
+      var g=document.createElementNS(NSV,'g');
+      g.setAttribute('id',u.i); g.setAttribute('class','placemark');
+      var c=document.createElementNS(NSV,'circle');
+      c.setAttribute('cx',x); c.setAttribute('cy',y); c.setAttribute('r',9);
+      c.setAttribute('fill','#0e78a8'); c.setAttribute('stroke','#ffffff'); c.setAttribute('stroke-width','2.5');
+      g.appendChild(c);
+      var t=document.createElementNS(NSV,'text');
+      t.setAttribute('x',x); t.setAttribute('y',y-15); t.setAttribute('text-anchor','middle');
+      t.setAttribute('font-size','13'); t.setAttribute('font-weight','700');
+      t.setAttribute('fill','#133a5a'); t.setAttribute('paint-order','stroke');
+      t.setAttribute('stroke','#ffffff'); t.setAttribute('stroke-width','3');
+      t.textContent=st.n;
+      g.appendChild(t);
+      svg.appendChild(g);
+    }
+  }
+}
+
 /* ---------- boot ---------- */
 function boot(){
   applyLang();
   try{ syncInit() }catch(e){}
+  try{ shopsLoad() }catch(e){}
   try{ wkFont() }catch(e){}
   try{ if(instHidden()) $('#installBtn').hidden=true }catch(e){}
   setFloor(floor);
