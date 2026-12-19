@@ -137,6 +137,7 @@ body.sheetOpen #sheet{transform:translateY(0)}
 .sh-close{width:32px;height:32px;border-radius:50%;background:#f1f5f8;color:#5b6b7a;font-size:calc(18px * var(--wfs,1));
   display:flex;align-items:center;justify-content:center;flex:0 0 auto}
 .sh-meta{display:flex;align-items:center;gap:8px;margin-top:9px;flex-wrap:wrap;font-size:calc(12.5px * var(--wfs,1));color:var(--muted)}
+.sh-fix{width:100%;margin-top:8px;background:#fff;color:var(--navy);border:1px solid var(--navy);border-radius:13px;padding:11px;font-weight:800;font-size:calc(13px * var(--wfs,1))}
 .sh-go{width:100%;margin-top:12px;background:var(--navy);color:#fff;border-radius:13px;
   padding:12px;font-size:calc(14.5px * var(--wfs,1));font-weight:800}
 .sh-meta .tag{background:#eef4f9;color:#37536a;border-radius:8px;padding:4px 9px;font-weight:600}
@@ -452,6 +453,7 @@ body.walkRun main{background:linear-gradient(180deg,#fdf3dc 0%,#f8ecd2 100%)}
   <div class="sh-floors" id="shFloors"></div>
   <div class="sh-info" id="shInfo"></div>
   <button class="sh-go" id="shGo">مشي لهنا</button>
+  <button class="sh-fix" id="shFix">صحّح المكان</button>
 </section>
 
 <section id="walk" aria-live="polite">
@@ -1015,6 +1017,7 @@ function showSheet(si,ui){
 $('#shClose').onclick=function(){ clearSel(true) };
 /* the guide flow: pick the shop, then it asks where you are, then you walk */
 function shGoText(){ var b=$('#shGo'); if(b) b.textContent=(lang==='ar'?'مشي لهنا':'Walk here') }
+$('#shFix').onclick=function(){ try{ moveStart() }catch(e){} };
 $('#shGo').onclick=function(){
   if(!sel) return;
   var si=sel.si;
@@ -3460,7 +3463,11 @@ var ADDT={
    okSaved:'اتسجل. باقي {n} تأكيد من ناس تانية عشان يظهر على الخريطة للكل',
    one:'تأكيد واحد', fail:'مش عارف أوصل، جرّب تاني', offline:'المزامنة مش متظبطة — الإضافة مش هتوصل',
    noPos:'مفيش مكان متسجل', userPlace:'مضاف من مستخدم', nearQ:'المكان ده صح؟',
-   nearYes:'أيوه', nearNo:'لأ', nearThanks:'تمام، شكرًا', nearVerified:'اتأكد المكان ✓'},
+   nearYes:'أيوه', nearNo:'لأ', nearThanks:'تمام، شكرًا', nearVerified:'اتأكد المكان ✓',
+   fix:'صحّح المكان', fixSub:'لو المكان متسجل في غلط أو اتنقل — اقف في مكانه الصح وحدده',
+   fixNow:'مكانه الحالي', fixNew:'المكان الجديد', fixFrom:'على بعد', fixSend:'أرسل التصحيح',
+   fixSaved:'اتسجل التصحيح · باقي {n} تأكيد', fixDone:'اتحرك المكان على الخريطة',
+   fixNone:'المكان ده مش متسجل على الخريطة، مينفعش نصححه'},
  en:{btn:'Add a place', pickCat:'Type of place', pickSub:'Subcategory', nameQ:'Place name',
    namePh:'Type the name exactly as it appears on the sign', next:'Next', back:'Back', other:'Other',
    mustStand:'You must be standing at the new place while adding it',
@@ -3474,7 +3481,11 @@ var ADDT={
    okSaved:'Saved. {n} more confirmation(s) from other people and it shows on the map for everyone',
    one:'one', fail:'Could not reach the server, try again', offline:'Sync is not set up — the addition will not be sent',
    noPos:'no position recorded', userPlace:'added by a user', nearQ:'Is this place right?',
-   nearYes:'Yes', nearNo:'No', nearThanks:'Thanks', nearVerified:'Place confirmed ✓'}
+   nearYes:'Yes', nearNo:'No', nearThanks:'Thanks', nearVerified:'Place confirmed ✓',
+   fix:'Correct the location', fixSub:'If it is in the wrong spot or moved — stand at the right spot and set it',
+   fixNow:'current spot', fixNew:'new spot', fixFrom:'about', fixSend:'Send the correction',
+   fixSaved:'Correction saved · {n} more confirmation(s)', fixDone:'The place moved on the map',
+   fixNone:'This place has no spot on the map, so it cannot be corrected'}
 };
 function addT(k){ return ADDT[lang==='ar'?'ar':'en'][k] }
 var ADD_SUB={
@@ -3574,6 +3585,7 @@ function addRunLoc(){
   wkModalClose();
   wkLocRefSi=null; wkAddAt=Date.now();
   wkAddCapture=function(loc){
+    if(MOVER){ try{ moveCaptured(loc) }catch(e){}; return }
     if(!loc||!loc.p){ wkNote(addT('needPos')); addStepPos(); return }
     ADD.p=[loc.p[0],loc.p[1]];
     var refSi=wkLocRefSi;
@@ -3783,6 +3795,90 @@ function placesDraw(){
   }
 }
 
+/* ---------- «صحّح المكان»: move a place that is in the wrong spot ---------- */
+var MOVER=null;
+function storeCurrentPoint(si){
+  var d=NAVD.dest[String(si)];
+  if(d&&d.c) return d.c;
+  var st=STORES[si];
+  if(st){
+    for(var i=0;i<st.u.length;i++){
+      var u=st.u[i];
+      if(u.f!=='1'||!u.i) continue;
+      var el=svg.querySelector('[id="'+u.i+'"]');
+      if(el){ try{ var b=el.getBBox(); return [b.x+b.width/2,b.y+b.height/2] }catch(e){} }
+    }
+    for(var k=0;k<st.u.length;k++){
+      if(st.u[k].px!=null) return [st.u[k].px,st.u[k].py];
+    }
+  }
+  return null;
+}
+function storeUnitId(si){
+  var st=STORES[si]; if(!st) return '';
+  for(var i=0;i<st.u.length;i++){ if(st.u[i].f==='1'&&st.u[i].i) return st.u[i].i }
+  return st.u[0]?(st.u[0].i||''):'';
+}
+function moveStart(){
+  if(!sel) return;
+  var si=sel.si, st=STORES[si];
+  var p=storeCurrentPoint(si);
+  var unit=storeUnitId(si);
+  if(!p||!unit){ wkNote(addT('fixNone')); return }
+  MOVER={si:si,unit:unit,name:st.n,old:p,floor:floor||'1'};
+  document.body.classList.remove('sheetOpen');
+  try{ wkOpen() }catch(e){}
+  var b=document.createElement('div');
+  var nm=document.createElement('div'); nm.className='add-name'; nm.textContent=dsp(st.n);
+  b.appendChild(nm);
+  var hint=document.createElement('div'); hint.className='wk-note'; hint.textContent=addT('fixSub');
+  b.appendChild(hint);
+  var note=document.createElement('div'); note.className='add-note big'; note.textContent=addT('mustStand');
+  b.appendChild(note);
+  var go=document.createElement('button'); go.className='add-go'; go.textContent=addT('posGo');
+  go.onclick=addRunLoc;
+  b.appendChild(go);
+  wkModal(addT('fix'),b);
+}
+function moveCaptured(loc){
+  var mv=MOVER; MOVER=null;
+  if(!mv){ return }
+  if(!loc||!loc.p){ wkNote(addT('needPos')); moveStart(); return }
+  var refSi=wkLocRefSi, ref='', refName=loc.name||'';
+  if(refSi!==null&&refSi!==undefined&&STORES[refSi]){
+    refName=STORES[refSi].n;
+    ref=storeUnitId(refSi);
+  }
+  var p=[loc.p[0],loc.p[1]];
+  var dist=Math.round(Math.hypot(p[0]-mv.old[0],p[1]-mv.old[1])*wkS());
+  var b=document.createElement('div');
+  var nm=document.createElement('div'); nm.className='add-name'; nm.textContent=dsp(mv.name);
+  b.appendChild(nm);
+  var loc1=document.createElement('div'); loc1.className='add-loc';
+  loc1.textContent=addT('fixNew')+': '+addT('near')+' '+dsp(refName)+(dist?(' · '+addT('fixFrom')+' '+dist+' '+addT('m')+' '+addT('fixNow')):'');
+  b.appendChild(loc1);
+  var note=document.createElement('div'); note.className='add-note big'; note.textContent=addT('mustStand');
+  b.appendChild(note);
+  var msg=document.createElement('div'); msg.className='add-msg';
+  var send=document.createElement('button'); send.className='add-go'; send.textContent=addT('fixSend');
+  send.onclick=function(){
+    send.disabled=true; msg.className='add-msg'; msg.textContent=addT('sending');
+    var payload={unit:mv.unit,floor:mv.floor,x:Math.round(p[0]*10)/10,y:Math.round(p[1]*10)/10,ref:ref};
+    syncSend('move',payload,function(res){
+      send.disabled=false;
+      if(res&&res.offline){ msg.className='add-msg bad'; msg.textContent=addT('offline'); return }
+      if(res&&(res.failed||res.ok===false)){ msg.className='add-msg bad'; msg.textContent=addT('fail'); return }
+      if(res&&res.applied){ msg.className='add-msg'; msg.textContent=addT('fixDone'); return }
+      var need=(res&&typeof res.need==='number')?res.need:5;
+      msg.className='add-msg';
+      msg.textContent=addT('fixSaved').replace('{n}', need===1?addT('one'):String(need));
+    });
+  };
+  b.appendChild(send);
+  var msg2=document.createElement('div'); msg2.className='add-msg'; msg2.textContent=addT('fixNow')+': '+addT('fixFrom')+' '+(dist||0)+' '+addT('m');
+  b.appendChild(msg);
+  wkModal(addT('fix'),b);
+}
 /* ---------- one settings list ---------- */
 var SETT={
  ar:{title:'الإعدادات', font:'حجم الخط', add:'إضافة معلومة', addSub:'ضيف مكان ناقص على الخريطة',
