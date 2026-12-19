@@ -341,7 +341,7 @@ body.walkRun main{background:linear-gradient(180deg,#fdf3dc 0%,#f8ecd2 100%)}
     <div class="brand"><b>City Stars</b><span id="brandSub">خريطة المول</span></div>
     <div class="grow"></div>
     <button class="tbtn" id="walkBtn">مشي</button>
-    <button class="tbtn" id="installBtn" hidden>ثبّت</button>
+    <button class="tbtn" id="installBtn">ثبّت</button>
     <button class="tbtn" id="langBtn">EN</button>
   </div>
   <div class="uno" id="uno">تطبيق غير رسمي · مش تابع لسيتي ستارز</div>
@@ -911,6 +911,7 @@ function applyLang(){
   document.documentElement.dir=(lang==='ar')?'rtl':'ltr';
   $('#brandSub').textContent=T[lang].sub;
   var unoEl=$('#uno'); if(unoEl) unoEl.textContent=T[lang].uno;
+  if(instMsg) instMsg.classList.remove('on');
   q.placeholder=T[lang].search;
   $('#hint').textContent=T[lang].hint;
   $('#langBtn').textContent=(lang==='ar')?'EN':'ع';
@@ -929,9 +930,41 @@ $('#langBtn').onclick=function(){
 /* ---------- install ---------- */
 var deferred=null;
 window.addEventListener('beforeinstallprompt',function(e){
-  e.preventDefault(); deferred=e; $('#installBtn').hidden=false;
+  e.preventDefault(); deferred=e;
 });
-$('#installBtn').onclick=function(){ if(deferred){ deferred.prompt(); deferred=null; $('#installBtn').hidden=true } };
+var INST={
+  ar:{chrome:'من قائمة كروم (التلات نقط) فوق ← «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».',
+      ios:'من زرار المشاركة (المربع بالسهم) تحت ← «إضافة إلى الشاشة الرئيسية».',
+      inapp:'افتح اللينك في كروم الأول، وبعدين من قائمة كروم ← «تثبيت التطبيق».'},
+  en:{chrome:'Chrome menu (three dots) → "Install app" or "Add to Home screen".',
+      ios:'Share button (square with arrow) → "Add to Home Screen".',
+      inapp:'Open the link in Chrome first, then Chrome menu → "Install app".'}
+};
+var instMsg=null, instTimer=null;
+function instShow(k){
+  var box=document.querySelector('.search');
+  if(!box) return;
+  if(!instMsg){
+    instMsg=document.createElement('div');
+    instMsg.className='vmsg'; instMsg.id='instMsg';
+    box.parentNode.insertBefore(instMsg, box.nextSibling);
+  }
+  var d=INST[lang]||INST.ar;
+  instMsg.textContent=d[k]||d.chrome;
+  instMsg.classList.add('on');
+  clearTimeout(instTimer);
+  instTimer=setTimeout(function(){ instMsg.classList.remove('on') },12000);
+}
+function instHidden(){
+  try{ return matchMedia('(display-mode: standalone)').matches || window.navigator.standalone===true }catch(e){ return false }
+}
+$('#installBtn').onclick=function(){
+  if(deferred){ deferred.prompt(); deferred=null; return }
+  var ua=navigator.userAgent||'';
+  if(/Telegram|FBAN|FBAV|Instagram|Line\//i.test(ua)) instShow('inapp');
+  else if(/iPad|iPhone|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)) instShow('ios');
+  else instShow('chrome');
+};
 window.addEventListener('appinstalled',function(){ $('#installBtn').hidden=true });
 
 /* ================== WALKING NAVIGATION (Level 1 trial) ================== */
@@ -2260,6 +2293,7 @@ function vMountHeader(){
 /* ---------- boot ---------- */
 function boot(){
   applyLang();
+  try{ if(instHidden()) $('#installBtn').hidden=true }catch(e){}
   setFloor(floor);
   var h=location.hash||'';
   var mf=/f=([^&]+)/.exec(h), ms=/s=([^&]+)/.exec(h);
