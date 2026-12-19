@@ -1339,6 +1339,26 @@ function sScore(t,nq,toks,minSub){
   return 0;
 }
 /* nearest names when a query hits nothing: same sound-key, small distance */
+/* service pictograms as search results */
+function searchSvc(text){
+  var q=norm(text); if(!q||q.length<2) return [];
+  var qk=cons(text), out=[];
+  Object.keys(SVC).forEach(function(id){
+    var s2=SVC[id];
+    var names=[svcName(s2.kind), SVC_NAME.ar[s2.kind]||'', SVC_NAME.en[s2.kind]||''];
+    var sc=0;
+    for(var i=0;i<names.length;i++){
+      var nn=norm(names[i]); if(!nn) continue;
+      if(nn===q){ sc=Math.max(sc,90); continue }
+      if(nn.indexOf(q)===0){ sc=Math.max(sc,70); continue }
+      if(q.length>=3 && nn.indexOf(q)>=0) sc=Math.max(sc,50);
+    }
+    if(!sc && qk){ var c=cons(svcName(s2.kind)); if(c && (c.indexOf(qk)===0 || qk.indexOf(c)===0)) sc=40 }
+    if(sc) out.push([sc,id]);
+  });
+  out.sort(function(a,b){ return b[0]-a[0] });
+  return out.map(function(x){ return x[1] });
+}
 function suggest(text,n){
   var qk=cons(text); if(!qk||qk.length<2) return [];
   var scored=[];
@@ -1432,7 +1452,25 @@ function renderResults(list){
   var c=document.createElement('div'); c.className='rcount'; c.textContent=T[lang].res(list.length);
   results.appendChild(c);
   list.forEach(function(si){ results.appendChild(resultRow(si)) });
+  var svcIds=searchSvc(q.value).slice(0,6);
+  if(svcIds.length){
+    var sh=document.createElement('div'); sh.className='rcount';
+    sh.textContent=(lang==='ar'?'خدمات':'Services');
+    results.appendChild(sh);
+    svcIds.forEach(function(id){ results.appendChild(svcRow(SVC[id])) });
+  }
   results.classList.add('on');
+}
+function svcRow(sv){
+  var b=document.createElement('button'); b.className='ritem';
+  var nm=document.createElement('div'); nm.className='nm'; nm.dir='auto'; nm.textContent=svcName(sv.kind);
+  b.appendChild(nm);
+  var bd=document.createElement('div'); bd.className='badges';
+  var f=document.createElement('span'); f.className='fb'; f.textContent=fshort(sv.floor); bd.appendChild(f);
+  var u=document.createElement('span'); u.className='fb'; u.textContent=sv.id; bd.appendChild(u);
+  b.appendChild(bd);
+  b.onclick=function(){ results.classList.remove('on'); q.blur(); svcCard(sv) };
+  return b;
 }
 function resultRow(si){
     var st=STORES[si], fs=storeFloors(st);
@@ -2560,7 +2598,8 @@ function wkIsAndroid(){ return /Android/i.test(navigator.userAgent||'') }
    Flat on the hand the top of the phone is the pointer; held up to the eye it is the back
    of the phone. The screen angle is removed so a landscape phone still reads the way the
    content points. */
-var WKRAW={a:null,b:null,g:null,screen:0,heading:null,axis:''};
+var WKRAW={a:null,b:null,g:null,screen:0,heading:null,axis:'',src:null,srcRel:null};
+var wkSrc=null;   /* ios | abs | rel */
 function wkScreenAngle(){
   try{
     if(window.screen && screen.orientation && typeof screen.orientation.angle==='number') return ((screen.orientation.angle%360)+360)%360;
@@ -2618,19 +2657,26 @@ function compassSelfTest(){
 }
 try{ window.__compassTest=compassSelfTest }catch(e){}
 function wkOnOrient(e){
-  var h=null, rl=null;
-  if(typeof e.webkitCompassHeading==='number' && !isNaN(e.webkitCompassHeading)) h=((e.webkitCompassHeading%360)+360)%360;
-  else if(typeof e.alpha==='number' && e.alpha!==null && !isNaN(e.alpha)){
+  var h=null, rl=null, src=null;
+  if(typeof e.webkitCompassHeading==='number' && !isNaN(e.webkitCompassHeading)){
+    h=((e.webkitCompassHeading%360)+360)%360; src='ios';
+  } else if(typeof e.alpha==='number' && e.alpha!==null && !isNaN(e.alpha)){
     var hv=wkHeadFromOrient(e.alpha, e.beta, e.gamma);
     if(hv===null) return;
-    if(e.absolute) h=hv; else rl=hv;
+    /* only a reading referenced to north is a heading: deviceorientationabsolute, or a
+       deviceorientation event that says it is absolute. A plain deviceorientation alpha
+       starts wherever the page started, so it is kept as a fallback and labelled. */
+    var abs=(e.type==='deviceorientationabsolute') || (e.absolute===true);
+    if(abs){ h=hv; src='abs' } else { rl=hv; src='rel' }
   } else return;
+  wkSrc=src;
   /* only an event that actually carries an angle counts as a reading: some browsers
      fire one empty orientation event at startup, which must not read as "the phone
      sends motion but no direction". */
   wkOriCnt++;
   if(h!==null){
     wkOriAbsCnt++;
+    WKRAW.src=src;
     if(wkHeadSm===null) wkHeadSm=h;
     else {
       var d=((h-wkHeadSm+540)%360)-180;
@@ -2641,6 +2687,7 @@ function wkOnOrient(e){
     wkHist.push({h:wkHeadSm,t:Date.now()}); if(wkHist.length>24) wkHist.shift();
   } else if(rl!==null){
     wkOriRelCnt++;
+    WKRAW.srcRel=src;
     if(wkRelS===null) wkRelS=rl;
     else {
       var d2=((rl-wkRelS+540)%360)-180;
@@ -2660,8 +2707,8 @@ function wkRelLive(){ return wkRel!==null && (Date.now()-wkRelAt)<6000 }
 function wkCompassOn(){
   if(wkListening) return;
   wkListening=true;
-  window.addEventListener('deviceorientationabsolute',wkOnOrient,true);
-  window.addEventListener('deviceorientation',wkOnOrient,true);
+  try{ window.addEventListener('deviceorientationabsolute',wkOnOrient,true) }catch(e){}
+  try{ window.addEventListener('deviceorientation',wkOnOrient,true) }catch(e){}
   if(window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission){
     try{ DeviceOrientationEvent.requestPermission().then(function(r){
       wkPermState=(r==='granted')?'granted':'denied';
@@ -2988,6 +3035,12 @@ $('#wkDone').onclick=function(){
 
 /* ---------- walking past a user-added place: «المكان ده صح؟» ---------- */
 var WK_NEAR_SEEN={};
+/* «مش دلوقتي»: the place is set aside for this device and never asked again */
+function wkSkipList(){ try{ return JSON.parse(localStorage.getItem('csm.skip.v1')||'{}')||{} }catch(e){ return {} } }
+function wkSkipAdd(unit){
+  if(!unit) return;
+  try{ var s=wkSkipList(); s[unit]=1; localStorage.setItem('csm.skip.v1',JSON.stringify(s)) }catch(e){}
+}
 function wkDenyList(){
   try{ return JSON.parse(localStorage.getItem('csm.deny.v1')||'{}') }catch(e){ return {} }
 }
@@ -3027,6 +3080,7 @@ function wkNearCheck(){
     if(String(pl.floor||'1')!==String(floor)) return;
     if(WK_NEAR_SEEN[u]||deny[u]) return;
     if(MINE[u]) return;                    /* this device added it: never ask it to confirm */
+    if(wkSkipList()[u]) return;             /* set aside with the × : do not ask again */
     var d=Math.hypot(pl.x-p[0], pl.y-p[1]);
     if(d<th && d<bd){ bd=d; best=pl }
   });
@@ -3044,6 +3098,7 @@ function wkNearPrompt(pl){
   var n=document.createElement('button'); n.className='nn'; n.textContent=addT('nearNo');
   var x=document.createElement('button'); x.className='nx'; x.textContent='\u00d7';
   function done(msg){ try{ el.parentNode.removeChild(el) }catch(e){}; if(msg) wkNote(msg) }
+  var SKIP=wkSkipList();
   y.onclick=function(){
     done(addT('nearThanks'));
     syncSend('vote',{unit:unit,vote:'yes'},function(res){
@@ -3055,7 +3110,7 @@ function wkNearPrompt(pl){
     wkDenyAdd(unit);
     syncSend('vote',{unit:unit,vote:'no'},function(){});
   };
-  x.onclick=function(){ done('') };
+  x.onclick=function(){ wkSkipAdd(unit); done(addT('nearSkip')) };
   el.appendChild(y); el.appendChild(n); el.appendChild(x);
   var host=document.getElementById('wkRun')||document.getElementById('walk');
   if(host) host.insertBefore(el,host.firstChild.nextSibling||null);
@@ -3464,6 +3519,7 @@ function renderStoreList(list, countText){
   results.appendChild(c);
   if(!list.length){ results.classList.add('on'); return }
   list.forEach(function(it){
+    if(it.svc){ results.appendChild(svcRow(it.svc)); return }
     var st=STORES[it.si];
     var b=document.createElement('button'); b.className='ritem';
     var nm=document.createElement('div'); nm.className='nm'; nm.dir='auto'; nm.textContent=dsp(st.n);
@@ -3541,10 +3597,18 @@ function showAllStores(){
     var fs=storeFloors(st);
     list.push({si:si,ui:ui,fl:fs[0]||null,d:wkDistTo(a,si)});
   });
+  Object.keys(SVC).forEach(function(id){
+    var sv=SVC[id];
+    var d=null;
+    if(a&&a.p) d=Math.round(Math.hypot(sv.x-a.p[0], sv.y-a.p[1])*wkS());
+    list.push({svc:sv,fl:sv.floor,d:d});
+  });
   list.sort(function(x,y){
     var fa=ORDER.indexOf(x.fl), fb=ORDER.indexOf(y.fl);
     if(fa!==fb) return fa-fb;
-    return String(STORES[x.si].n).localeCompare(String(STORES[y.si].n),'ar');
+    var nx=x.svc?svcName(x.svc.kind):String(STORES[x.si].n);
+    var ny=y.svc?svcName(y.svc.kind):String(STORES[y.si].n);
+    return String(nx).localeCompare(String(ny),'ar');
   });
   renderStoreList(list, (lang==='ar'?'كل المحلات · ':'All shops · ')+list.length);
   if(a) showRefRow(a);
@@ -3647,7 +3711,14 @@ function wkCompassFix(){
     m.textContent=(ar?'ثبات البوصلة: ':'heading stability: ')+wkHeadStab(wkOriAbsCnt===0)+'%';
     b.appendChild(m);
   }
-  var raw=document.createElement('div'); raw.className='wk-hint'; raw.style.marginTop='6px';
+  var srcLine=document.createElement('div'); srcLine.className='wk-hint'; srcLine.style.marginTop='6px';
+  var srcTxt=(WKRAW.src==='abs')?(ar?'المصدر: مطلق (مرجوع للشمال)':'source: absolute (north-referenced)')
+            :(WKRAW.src==='ios')?(ar?'المصدر: بوصلة آيفون':'source: iPhone compass')
+            :(WKRAW.srcRel==='rel')?(ar?'المصدر: نسبي — مش مرجوع للشمال، الأرقام دي مش اتجاه':'source: relative — not north-referenced, these numbers are not a heading')
+            :(ar?'المصدر: مفيش قراءة':'source: no reading yet');
+  srcLine.textContent=srcTxt;
+  b.appendChild(srcLine);
+  var raw=document.createElement('div'); raw.className='wk-hint'; raw.style.marginTop='4px';
   function r1(v){ return (v===null||v===undefined)?'—':String(Math.round(v*10)/10) }
   raw.textContent=(ar?'قراءة الموبايل: α=':'Phone reading: alpha=')+r1(WKRAW.a)+
     (ar?' β=':' beta=')+r1(WKRAW.b)+(ar?' γ=':' gamma=')+r1(WKRAW.g)+
@@ -3687,7 +3758,7 @@ var ADDT={
    okSaved:'اتسجل. باقي {n} من ناس تانية عشان يظهر على الخريطة للكل',
    one:'تأكيد واحد', need1:'تأكيد واحد', needN:'{n} تأكيد', fail:'مش عارف أوصل، جرّب تاني', offline:'المزامنة مش متظبطة — الإضافة مش هتوصل',
    noPos:'مفيش مكان متسجل', userPlace:'مضاف من مستخدم', nearQ:'المكان ده صح؟',
-   nearYes:'أيوه', nearNo:'لأ', nearThanks:'تمام، شكرًا', nearVerified:'اتأكد المكان ✓',
+   nearYes:'أيوه', nearNo:'لأ', nearThanks:'تمام، شكرًا', nearSkip:'مش هنبعت حاجة — مش هنسألك تاني', nearVerified:'اتأكد المكان ✓',
    fix:'صحّح المكان', fixSub:'لو المكان متسجل في غلط أو اتنقل — اقف في مكانه الصح وحدده',
    fixNow:'مكانه الحالي', fixNew:'المكان الجديد', fixFrom:'على بعد', fixSend:'أرسل التصحيح',
    fixSaved:'اتسجل التصحيح · باقي {n}', fixDone:'اتحرك المكان على الخريطة',
@@ -3710,7 +3781,7 @@ var ADDT={
    okSaved:'Saved. {n} from other people and it shows on the map for everyone',
    one:'one', need1:'one more confirmation', needN:'{n} more confirmations', fail:'Could not reach the server, try again', offline:'Sync is not set up — the addition will not be sent',
    noPos:'no position recorded', userPlace:'added by a user', nearQ:'Is this place right?',
-   nearYes:'Yes', nearNo:'No', nearThanks:'Thanks', nearVerified:'Place confirmed ✓',
+   nearYes:'Yes', nearNo:'No', nearThanks:'Thanks', nearSkip:'Nothing sent — we will not ask again', nearVerified:'Place confirmed ✓',
    fix:'Correct the location', fixSub:'If it is in the wrong spot or moved — stand at the right spot and set it',
    fixNow:'current spot', fixNew:'new spot', fixFrom:'about', fixSend:'Send the correction',
    fixSaved:'Correction saved · {n}', fixDone:'The place moved on the map',
@@ -3740,6 +3811,27 @@ var ADD_SUB={
  telecom:['خطوط وشريحات','خدمة عملاء'],
  atm:['صراف آلي']
 };
+var ADD_SUB_EN={
+ food:['Cafe','Restaurant','Sweets','Fast food','Juice','Ice cream'],
+ mobile:['Phones','Laptops','Accessories','Repair'],
+ fashion:['Women','Men','Kids','Abayas'],
+ shoes:['Shoes','Bags','Travel bags'],
+ beauty:['Perfumes','Make-up','Skincare','Salon'],
+ jewel:['Jewellery','Watches','Silver'],
+ pharmacy:['Pharmacy'],
+ market:['Supermarket','Grocery'],
+ bank:['Bank','ATM'],
+ kids:['Toys','Kids clothes','Baby needs'],
+ sport:['Sportswear','Sports gear','Gym'],
+ home:['Furniture','Books','Homeware'],
+ fun:['Cinema','Games','Fun'],
+ optic:['Prescription glasses','Sunglasses'],
+ telecom:['Lines and SIMs','Customer service'],
+ atm:['ATM']
+};
+function addSubList(cat){
+  return ((lang==='ar'?ADD_SUB:ADD_SUB_EN)[cat]||[]);
+}
 function addCatLabel(id){
   for(var i=0;i<CATS.length;i++){ if(CATS[i].id===id) return catName(CATS[i]) }
   return '';
@@ -3766,7 +3858,7 @@ function addStepSub(){
   var wrap=document.createElement('div');
   var h=document.createElement('div'); h.className='wk-group'; h.textContent=addCatLabel(ADD.cat);
   wrap.appendChild(h);
-  var subs=(ADD_SUB[ADD.cat]||[]).concat([addT('other')]);
+  var subs=addSubList(ADD.cat).concat([addT('other')]);
   subs.forEach(function(sub){
     var b=document.createElement('button'); b.className='wk-item';
     b.innerHTML='<span class="ic">&#9679;</span><span dir="auto">'+sub+'</span>';
