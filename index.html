@@ -263,6 +263,8 @@ body.walkRun .wk-prog{margin-top:6px}
 }
 .wk-item.wk-here .fl{ color:#1f9d55; font-weight:700 }
 .wk-item.wk-here .ic{ color:#1f9d55 }
+.wk-cstat{display:block;width:100%;margin:8px 0 4px;padding:8px 10px;border-radius:12px;
+  background:#fff4d6;border:1px solid #f0d9a0;color:#7a5410;font-size:12px;font-weight:700;text-align:center;line-height:1.4}
 .wk-wrong{margin:8px 0 6px;padding:9px 12px;border-radius:12px;background:#fdecea;border:1px solid #f3b6b0;
   color:#8a1f18;font-size:13px;font-weight:800;text-align:center;line-height:1.4}
 .wk-arrive{
@@ -415,6 +417,7 @@ body.walkRun main{background:linear-gradient(180deg,#fdf3dc 0%,#f8ecd2 100%)}
       </div>
     </div>
     <div class="wk-prog"><div class="wk-bar"><i id="wkBar"></i></div><span id="wkCnt">0/0</span></div>
+    <button class="wk-cstat" id="wkCStat" hidden></button>
     <div class="wk-warn" id="wkWarn" hidden><span>شكلك فوّتت الممر</span><button id="wkWarnBack">رجّع ٥ خطوات</button><button id="wkWarnHere">أنا هنا</button></div>
     <div class="wk-btns">
       <button class="primary" id="wkStep">+ خطوة</button>
@@ -1977,12 +1980,14 @@ function wkLocFlow(){
 
 /* ---------- compass ---------- */
 var wkAbs=null, wkCal=0, wkF0=null;
-var wkHeadAt=0, wkHeadSm=null, wkLastDraw=0;
+var wkHeadAt=0, wkHeadSm=null, wkLastDraw=0, wkOriCnt=0, wkOriAbsCnt=0, wkPermState='unknown', wkHist=[], wkRouteStart=0;
 function wkOnOrient(e){
+  wkOriCnt++;
   var h=null;
   if(typeof e.webkitCompassHeading==='number' && !isNaN(e.webkitCompassHeading)) h=((e.webkitCompassHeading%360)+360)%360;
   else if(e.absolute && typeof e.alpha==='number') h=((360-e.alpha)%360+360)%360;
   if(h===null) return;
+  wkOriAbsCnt++;
   if(wkHeadSm===null) wkHeadSm=h;
   else {
     var d=((h-wkHeadSm+540)%360)-180;
@@ -1990,6 +1995,7 @@ function wkOnOrient(e){
     wkHeadSm=((wkHeadSm+d*0.35)%360+360)%360;
   }
   wkAbs=wkHeadSm; wkHeadAt=Date.now(); wkHead=wkHeadSm;
+  wkHist.push({h:wkHeadSm,t:Date.now()}); if(wkHist.length>24) wkHist.shift();
   wkArrow();
   if(Date.now()-(wkLastDraw||0)>250){ wkLastDraw=Date.now(); try{ wkDraw() }catch(e){} }
   try{ wkWrongCheck() }catch(e){}
@@ -2001,7 +2007,11 @@ function wkCompassOn(){
   window.addEventListener('deviceorientationabsolute',wkOnOrient,true);
   window.addEventListener('deviceorientation',wkOnOrient,true);
   if(window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission){
-    DeviceOrientationEvent.requestPermission().then(function(r){ if(r!=='granted') wkListening=false }).catch(function(){});
+    try{ DeviceOrientationEvent.requestPermission().then(function(r){
+      wkPermState=(r==='granted')?'granted':'denied';
+      if(r!=='granted') wkListening=false;
+      try{ wkCStatUpdate() }catch(e){}
+    }).catch(function(){ wkPermState='denied'; try{ wkCStatUpdate() }catch(e){} }); }catch(e){ wkPermState='denied' }
   }
 }
 function wkFacing(){
@@ -2119,7 +2129,7 @@ var wkWrongSince=0, wkWrongOn=false, wkWrongStep=-1, wkWrongTimer=null;
 function wkWrongHide(){ var el=$('#wkWrong'); if(el) el.hidden=true; wkWrongOn=false; wkWrongSince=0 }
 function wkWrongWatch(on){
   if(wkWrongTimer){ clearInterval(wkWrongTimer); wkWrongTimer=null }
-  if(on) wkWrongTimer=setInterval(function(){ try{ wkWrongCheck() }catch(e){} },500);
+  if(on) wkWrongTimer=setInterval(function(){ try{ wkWrongCheck() }catch(e){}; try{ wkCStatUpdate() }catch(e){} },500);
 }
 function wkWrongCheck(){
   if(!WKR){ wkWrongHide(); return }
@@ -2237,6 +2247,7 @@ function wkClose(){
 }
 $('#walkBtn').onclick=function(){ if(document.body.classList.contains('walkOpen')) wkClose(); else wkOpen() };
 $('#wkClose').onclick=wkClose;
+$('#wkCStat').onclick=function(){ wkCompassFix() };
 
 $('#wkFrom').onclick=function(){ wkPickPlace({title:wt('pickFrom'),onPick:function(v){ wkFrom=v; $('#wkFrom').textContent=v.name; $('#wkFrom').className='wk-pick'; wkReady() }}) };
 $('#wkTo').onclick=function(){ wkPickPlace({title:wt('pickTo'),onPick:function(v){ wkTo=v; $('#wkTo').textContent=v.name; $('#wkTo').className='wk-pick'; wkReady() }}) };
@@ -2255,6 +2266,7 @@ function wkStart(){
   if(!(wkFrom&&wkTo)) return;
   try{ wkAutoSteps(true) }catch(e){}
   try{ wkWrongWatch(true) }catch(e){}
+  wkRouteStart=Date.now(); wkOriCnt=0; wkOriAbsCnt=0; wkHist=[]; wkCStatUpdate();
   var r=wkBuild(wkFrom,wkTo);
   if(!r){ wkNote(lang==='ar'?'مش لاقي مسار بين النقطتين':'No route found'); return }
   WKR=r;
@@ -2741,6 +2753,72 @@ function showNearest(){
   renderStoreList(out, (lang==='ar'?'أقرب ٥ محلات من ':'Nearest 5 from ')+a.n);
 }
 catInit();
+
+/* ---------- compass self-diagnosis ---------- */
+var WKC={
+ ar:{ok:'البوصلة شغالة', wait:'البوصلة بتشتغل…',
+   inapp:'البوصلة: افتح اللينك في كروم', denied:'البوصلة: الصلاحية مرفوضة — اضغط للإصلاح',
+   blocked:'البوصلة: المتصفح مش بيدي الحركة — اضغط للإصلاح', noabs:'البوصلة: الموبايل مفيش فيه بوصلة — اضغط',
+   unstable:'البوصلة: مش ثابتة — اضغط للمعايرة'},
+ en:{ok:'Compass working', wait:'Starting the compass…',
+   inapp:'Compass: open the link in Chrome', denied:'Compass: permission denied — tap to fix',
+   blocked:'Compass: the browser is not sending motion — tap to fix', noabs:'Compass: no magnetometer on this phone — tap',
+   unstable:'Compass: unstable — tap to calibrate'}
+};
+function wkInApp(){ return /Telegram|FBAN|FBAV|Instagram|Line\/|Twitter/i.test(navigator.userAgent||'') }
+function wkHeadSpread(){
+  var now=Date.now(), hs=wkHist.filter(function(x){ return now-x.t<2500 });
+  if(hs.length<3) return 0;
+  var sx=0, sy=0;
+  hs.forEach(function(x){ var r=x.h*Math.PI/180; sx+=Math.cos(r); sy+=Math.sin(r) });
+  var n=hs.length, R=Math.hypot(sx/n, sy/n);
+  return Math.acos(Math.max(-1,Math.min(1,R)))*180/Math.PI;
+}
+function wkCState(){
+  var now=Date.now();
+  if(wkOriAbsCnt>0) return (wkHeadSpread()>35)?'unstable':'ok';
+  if(wkInApp()) return 'inapp';
+  if(wkPermState==='denied') return 'denied';
+  if(wkOriCnt>0) return 'noabs';
+  if(wkRouteStart && now-wkRouteStart>2500) return 'blocked';
+  return 'wait';
+}
+function wkCStatUpdate(){
+  var el=$('#wkCStat'); if(!el) return;
+  if(!WKR){ el.hidden=true; return }
+  var st=wkCState();
+  if(st==='ok'||st==='wait'){ el.hidden=true; return }
+  el.hidden=false;
+  el.textContent=((WKC[lang]||WKC.ar)[st])||'';
+}
+function wkCompassFix(){
+  var st=wkCState(), ar=(lang==='ar'), b=document.createElement('div');
+  var p=document.createElement('div'); p.className='wk-note'; p.style.margin='0 0 10px'; p.style.whiteSpace='normal';
+  if(st==='inapp') p.textContent=ar?'انت فاتح اللينك جوه متصفح تطبيق (تليجرام أو فيسبوك)، وده مش بيسمح للصفحة تقرا البوصلة. افتح نفس اللينك في كروم.':'You opened the link inside an app browser (Telegram or Facebook), which does not give the page the compass. Open the same link in Chrome.';
+  else if(st==='denied') p.textContent=ar?'الصلاحية مرفوضة. دوس «اسمح بالحركة» وسيب الإذن يظهر. لو مش ظهر تاني، من الآيفون: الإعدادات ← Safari ← حركة واتجاه ← اسمح.':'Permission is denied. Tap "Allow motion" and accept the prompt. If it does not appear again, on iPhone: Settings → Safari → Motion & Orientation Access → allow.';
+  else if(st==='blocked') p.textContent=ar?'كروم مش بيبعت قراءة الحركة للصفحة. من كروم: دوس علامة القفل جنب اللينك ← الأذونات ← الحركة والميل ← اسمح، وبعدين جرّب تاني.':'Chrome is not sending motion readings to this page. In Chrome: tap the lock next to the address → Permissions → Motion and orientation → Allow, then try again.';
+  else if(st==='noabs') p.textContent=ar?'الموبايل بيبعت حركة بس من غير بوصلة (مفيش مغناطيس، أو المتصفح مش بيوفرها). اقف في اتجاه المسار ودوس «ظبّط البوصلة» والسهم هيمشي على اتجاه المسار.':'The phone sends motion but no compass heading (no magnetometer, or the browser does not expose it). Stand facing along the route and tap "Align compass"; the arrow will follow the route direction.';
+  else if(st==='unstable') p.textContent=ar?'البوصلة بتقرا بس مش ثابتة. حرّك الموبايل في الهوا على شكل ٨ مرتين، وبعدين دوس «ظبّط البوصلة».':'The compass reads but wobbles. Move the phone in a figure-8 twice, then tap "Align compass".';
+  else p.textContent=ar?'البوصلة شغالة وثابتة.':'The compass is working and stable.';
+  b.appendChild(p);
+  if(st==='unstable'||st==='ok'){
+    var m=document.createElement('div'); m.className='wk-hint';
+    m.textContent=(ar?'ثبات البوصلة: ':'heading stability: ')+Math.round(100-Math.min(100,wkHeadSpread()*3))+'%';
+    b.appendChild(m);
+  }
+  function addBtn(txt,fn){
+    var x=document.createElement('button'); x.className='wk-pick'; x.style.marginTop='8px'; x.textContent=txt;
+    x.onclick=function(){ wkModalClose(); try{ fn() }catch(e){} };
+    b.appendChild(x);
+  }
+  if(st==='denied'||st==='blocked') addBtn(ar?'اسمح بالحركة وجرّب تاني':'Allow motion and retry',function(){
+    wkListening=false; wkPermState='unknown'; wkOriCnt=0; wkOriAbsCnt=0; wkCompassOn();
+    setTimeout(function(){ wkCStatUpdate() },1500);
+  });
+  if(st==='unstable'||st==='noabs'||st==='ok') addBtn(wt('align'),function(){ wkAlign(); setTimeout(wkCStatUpdate,300) });
+  if(st==='unstable') addBtn(ar?'شوف الثبات دلوقتي':'Check stability now',function(){ wkCompassFix() });
+  wkModal(ar?'البوصلة':'Compass', b);
+}
 
 /* ---------- boot ---------- */
 function boot(){
