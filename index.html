@@ -36,7 +36,7 @@ header{position:relative;z-index:40;background:var(--card);border-bottom:1px sol
 .brand span{font-size:calc(11.5px * var(--wfs,1));color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* narrow phones: the name gets its own line and the controls sit under it,
    so the title and the subtitle are never cut */
-@media (max-width:430px){
+@media (max-width:560px){
   .toprow{flex-wrap:wrap;row-gap:7px}
   .toprow .brand{flex:1 1 100%}
   .toprow .grow{display:none}
@@ -478,7 +478,7 @@ body.walkRun main{background:linear-gradient(180deg,#fdf3dc 0%,#f8ecd2 100%)}
   <div class="sh-meta" id="shMeta"></div>
   <div class="sh-floors" id="shFloors"></div>
   <div class="sh-info" id="shInfo"></div>
-  <button class="sh-go" id="shGo">مشي لهنا</button>
+  <button class="sh-go" id="shGo">وديني هناك</button>
   <button class="sh-fix" id="shFix">صحّح المكان</button>
   <button class="sh-fix" id="shRename">صحّح الاسم</button>
 </section>
@@ -1328,6 +1328,9 @@ function applyLang(){
   $('#langBtn').textContent=(lang==='ar')?'EN':'ع';
   $('#installBtn').textContent=T[lang].install;
   var wb=$('#walkBtn'); if(wb) wb.textContent=(lang==='ar')?'مشي':'Walk'; if(typeof wkLabels==='function') wkLabels();
+  var sg=$('#shGo'); if(sg) sg.textContent=(lang==='ar')?'وديني هناك':'Take me there';
+  var sf=$('#shFix'); if(sf) sf.textContent=(lang==='ar')?'صحّح المكان':'Correct the location';
+  var sr=$('#shRename'); if(sr) sr.textContent=(lang==='ar')?'صحّح الاسم':'Fix the name';
   if(typeof WKR!=='undefined' && WKR && typeof wkRender==='function'){
     try{ wkRender(); if($('#wkArrive') && !$('#wkArrive').hidden) wkArriveShow(); }catch(e){}
   }
@@ -3811,7 +3814,7 @@ function placesDraw(){
       t.setAttribute('font-size','13'); t.setAttribute('font-weight','700');
       t.setAttribute('fill','#133a5a'); t.setAttribute('paint-order','stroke');
       t.setAttribute('stroke','#ffffff'); t.setAttribute('stroke-width','3');
-      t.textContent=st.n;
+      t.textContent=dsp(st.n);
       g.appendChild(t);
       svg.appendChild(g);
     }
