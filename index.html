@@ -881,14 +881,10 @@ $('#shClose').onclick=function(){ clearSel(true) };
 function shGoText(){ var b=$('#shGo'); if(b) b.textContent=(lang==='ar'?'مشي لهنا':'Walk here') }
 $('#shGo').onclick=function(){
   if(!sel) return;
-  var si=sel.si, st=STORES[si], d=NAVD.dest[String(si)];
+  var si=sel.si;
   document.body.classList.remove('sheetOpen');
   wkOpen();
-  wkTo={name:st.n,p:(d&&d.c)||null,si:si};
-  var f=$('#wkTo'); if(f){ f.textContent=dsp(st.n); f.className='wk-pick' }
-  window.wkAutoStart=true;
-  if(!wkLoc){ try{ wkLocFlow(); return }catch(e){} }
-  wkReady(); wkStart();
+  wkStartHere(si);
 };
 
 /* ---------- search ---------- */
@@ -1327,6 +1323,7 @@ function wkSnap(p){
   return best;
 }
 function wkRoute(A,B){
+  if(!A||!B) return null;
   var sa=wkSnap(A), sb=wkSnap(B);
   if(!sa||!sb) return null;
   var IA=NAVD.nodes.length, IB=IA+1, adj={};
@@ -2054,7 +2051,29 @@ function wkFinishLoc(v, PA, rightSi, kind){
   } else {
     wkNote(wt('locSet')+' · '+(lang==='ar'?'الاتجاه مش واضح، هيمشي بالسهم':'facing unclear'));
   }
-  if(window.wkAutoStart && wkTo){ window.wkAutoStart=false; wkStart(); }
+  if(wkAutoStart && wkTo){ wkAutoStart=false; wkStart(); }
+}
+function wkStartHere(si){
+  var st=STORES[si], d=NAVD.dest[String(si)];
+  var p=(d&&d.c)||null, rect=(d&&d.r)||null;
+  if(!p){
+    /* no walking target recorded for this entry: take its floor-1 outline from the map */
+    var u=null;
+    st.u.forEach(function(x){ if(!u && x.f==='1' && x.i) u=x });
+    if(u){
+      var el=document.getElementById(u.i);
+      if(el){ try{ var bb=el.getBBox(); rect=[bb.x,bb.y,bb.width,bb.height]; p=[bb.x+bb.width/2,bb.y+bb.height/2] }catch(e){} }
+    }
+  }
+  if(!p){
+    wkNote(lang==='ar'?'المحل ده مش متسجل على خريطة المشي (مفيش له مكان على الدور الأول) — اختار محل تاني':'This entry has no spot on the walking map (nothing on floor 1) — pick another shop');
+    return;
+  }
+  wkTo={name:st.n,p:p,rect:rect,si:si};
+  var f=$('#wkTo'); if(f){ f.textContent=dsp(st.n); f.className='wk-pick' }
+  wkAutoStart=true;
+  if(!wkLoc){ try{ wkLocFlow(); return }catch(e){} }
+  wkReady(); wkStart();
 }
 function wkPickDestAndGo(){
   wkPickStore(function(t){
@@ -2192,7 +2211,7 @@ function wkRightFull(b, v, PA){
 }
 
 /* ---------- compass ---------- */
-var wkAbs=null, wkCal=0, wkF0=null;
+var wkAutoStart=false, wkAbs=null, wkCal=0, wkF0=null;
 var wkHeadAt=0, wkHeadSm=null, wkLastDraw=0, wkOriCnt=0, wkOriAbsCnt=0, wkPermState='unknown', wkHist=[], wkRouteStart=0;
 /* relative-orientation track (Android Chrome often gives this only): the heading is
    used with a manual zero taken when the walker aligns once, so the arrow still
@@ -3015,7 +3034,7 @@ function showCat(id){
   renderStoreList(list, catName(c)+' · '+list.length+(lang==='ar'?' محل':' stores'));
   if(nearMode){ var a2=nearAnchor(); if(a2) showRefRow(a2) }
 }
-var nearRef=null; window.wkAutoStart=false;   /* the place «الأقرب ليّا» measures from, always shown and always changeable */
+var nearRef=null;   /* the place «الأقرب ليّا» measures from, always shown and always changeable */
 function nearAnchor(){
   if(nearRef && nearRef.p) return nearRef;
   try{ if(typeof wkLoc!=='undefined' && wkLoc && wkLoc.p) return {p:wkLoc.p, n:(wkLoc.name||wt('myLoc'))} }catch(e){}
