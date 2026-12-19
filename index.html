@@ -917,14 +917,16 @@ function svcHitLayer(){
   });
   svg.appendChild(g);
 }
+/* tapping a service pictogram opens that place's own card, exactly like a store */
 function svcCard(s){
-  var nm=svcName(s.kind);
-  var b=document.createElement('div');
-  var l1=document.createElement('div'); l1.className='add-name'; l1.textContent=nm; b.appendChild(l1);
-  var l2=document.createElement('div'); l2.className='add-loc';
-  l2.textContent=floorTag(s.floor)+' · '+s.id;
-  b.appendChild(l2);
-  wkModal(nm,b);
+  var si=s._si;
+  if(si===undefined||!STORES[si]){
+    STORES.push({n:SVC_NAME.en[s.kind]||s.kind, u:[{i:s.id,f:s.floor}], svc:1});
+    si=STORES.length-1; s._si=si;
+  }
+  var st=STORES[si];
+  st.n=(lang==='ar')?(SVC_NAME.ar[s.kind]||st.n):(SVC_NAME.en[s.kind]||st.n);
+  select(si,0);
 }
 
 /* ---------- selection ---------- */
