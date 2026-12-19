@@ -854,9 +854,46 @@ function onTap(x,y){
   lastTap=now; lastTapXY={x:x,y:y};
   var el=document.elementFromPoint(x,y);
   while(el && el!==svg && el!==document.body){
+    if(el.id && SVC[el.id]){ svcCard(SVC[el.id]); return }
     if(el.id && UNIT[el.id]){ var hit=UNIT[el.id][0]; select(hit[0],hit[1]); return }
     el=el.parentNode;
   }
+}
+
+/* ---------- service pictograms drawn in the floor plan (ATM, prayer room, baby care, kiosk) ---------- */
+var SVC={};
+var SVC_NAME={ar:{atm:'صراف',mosque:'مصلى',babycare:'حضانة أطفال',kiosk:'كيوسك'},
+              en:{atm:'ATM',mosque:'Prayer room',babycare:'Baby care',kiosk:'Kiosk'}};
+function svcFloor(id){
+  var m=/^K(E?\d+(?:\.\d+)?)_/.exec(id||'');
+  if(!m) return null;
+  var q=m[1];
+  if(/^E\d+$/.test(q)) return '-'+q.slice(1);
+  if(q==='0.5') return 'M';
+  return q;
+}
+function svcScan(){
+  if(typeof svg==='undefined'||!svg) return;
+  var els=svg.querySelectorAll('g[id]');
+  for(var i=0;i<els.length;i++){
+    var id=els[i].id||'';
+    var m=/^K[^_]+_(atm|mosque|babycare|kiosk)_/i.exec(id);
+    if(!m) continue;
+    var f=svcFloor(id); if(!f) continue;
+    var b=null; try{ b=els[i].getBBox() }catch(e){}
+    if(!b||!b.width) continue;
+    SVC[id]={id:id,kind:m[1].toLowerCase(),floor:f,x:b.x+b.width/2,y:b.y+b.height/2};
+  }
+}
+function svcName(kind){ return SVC_NAME[lang==='ar'?'ar':'en'][kind]||kind }
+function svcCard(s){
+  var nm=svcName(s.kind);
+  var b=document.createElement('div');
+  var l1=document.createElement('div'); l1.className='add-name'; l1.textContent=nm; b.appendChild(l1);
+  var l2=document.createElement('div'); l2.className='add-loc';
+  l2.textContent=floorTag(s.floor)+' · '+s.id;
+  b.appendChild(l2);
+  wkModal(nm,b);
 }
 
 /* ---------- selection ---------- */
@@ -3954,6 +3991,7 @@ function mcTap(){
   }catch(e){}
   try{ wkCompassFix() }catch(e){}
 }
+try{ svcScan() }catch(e){}
 try{ document.getElementById('mapCompass').onclick=mcTap }catch(e){}
 try{ wkCompassOn() }catch(e){}   /* ask at boot; a phone that needs a gesture answers on the first tap */
 try{ setInterval(mcDraw,400); mcDraw() }catch(e){}
