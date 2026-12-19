@@ -915,6 +915,13 @@ function trWord(w){
   }
   return out;
 }
+function arSkel(s){
+  s=norm(s).replace(/ /g,'');
+  s=s.replace(/[\u0627\u064a\u0648]/g,'');
+  s=s.replace(/\u0647/g,'');
+  s=s.replace(/\u0642/g,'\u0643');
+  return s.replace(/(.)\1+/g,'$1');
+}
 function hitName(n,q){
   if(!q) return true;
   var a=norm(n);
@@ -927,7 +934,9 @@ function hitName(n,q){
   var qc=qs.replace(/(.)\1+/g,'$1');
   var ac=a.replace(/ /g,'').replace(/(.)\1+/g,'$1');
   var bc=b.replace(/ /g,'').replace(/(.)\1+/g,'$1');
-  return !!qc && (ac.indexOf(qc)>=0 || bc.indexOf(qc)>=0);
+  if(qc && (ac.indexOf(qc)>=0 || bc.indexOf(qc)>=0)) return true;
+  var ks=arSkel(q);
+  return !!ks && (arSkel(b).indexOf(ks)>=0 || arSkel(a).indexOf(ks)>=0);
 }
 function arAlias(name){
   var low=(name||'').toLowerCase().replace(/\s+/g,' ').trim();
@@ -973,6 +982,17 @@ function search(text){
     var s=sScore(it.n,nq,toks,4);
     var sa=sScore(it.a,nq,toks,3);
     if(sa>s) s=Math.max(0,sa-4);
+    if(!s && nq.length>=3){
+      var ks=arSkel(nq);
+      if(ks && ks.length>=3){
+        var ka=arSkel(it.a), kn=arSkel(it.n), cov=0;
+        var okA=ka.indexOf(ks)>=0;
+        var okN=kn.indexOf(ks)>=0;
+        if(okA) cov=Math.max(cov, ks.length/Math.max(1,ka.length));
+        if(okN) cov=Math.max(cov, ks.length/Math.max(1,kn.length));
+        if(cov) s=20+Math.round(8*cov);
+      }
+    }
     if(s) out.push([s,k]);
   }
   out.sort(function(a,b){ return b[0]-a[0] || STORES[a[1]].n.length-STORES[b[1]].n.length });
