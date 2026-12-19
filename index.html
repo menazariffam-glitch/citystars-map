@@ -854,7 +854,8 @@ function onTap(x,y){
   lastTap=now; lastTapXY={x:x,y:y};
   var el=document.elementFromPoint(x,y);
   while(el && el!==svg && el!==document.body){
-    if(el.id && SVC[el.id]){ svcCard(SVC[el.id]); return }
+    var sid=(el.getAttribute&&el.getAttribute('data-svc'))||(el.id&&SVC[el.id]?el.id:null);
+    if(sid && SVC[sid]){ svcCard(SVC[sid]); return }
     if(el.id && UNIT[el.id]){ var hit=UNIT[el.id][0]; select(hit[0],hit[1]); return }
     el=el.parentNode;
   }
@@ -886,6 +887,21 @@ function svcScan(){
   }
 }
 function svcName(kind){ return SVC_NAME[lang==='ar'?'ar':'en'][kind]||kind }
+/* the pictograms are 3-6 px on screen at fit zoom: give each one a real tap area on top */
+function svcHitLayer(){
+  if(typeof svg==='undefined'||!svg) return;
+  var old=document.getElementById('svcHit'); if(old&&old.parentNode) old.parentNode.removeChild(old);
+  var g=document.createElementNS(NSV,'g'); g.setAttribute('id','svcHit');
+  Object.keys(SVC).forEach(function(id){
+    var s=SVC[id];
+    var c=document.createElementNS(NSV,'circle');
+    c.setAttribute('cx',s.x); c.setAttribute('cy',s.y); c.setAttribute('r',13);
+    c.setAttribute('fill','transparent'); c.setAttribute('pointer-events','all');
+    c.setAttribute('data-svc',id);
+    g.appendChild(c);
+  });
+  svg.appendChild(g);
+}
 function svcCard(s){
   var nm=svcName(s.kind);
   var b=document.createElement('div');
@@ -3991,7 +4007,7 @@ function mcTap(){
   }catch(e){}
   try{ wkCompassFix() }catch(e){}
 }
-try{ svcScan() }catch(e){}
+try{ svcScan(); svcHitLayer() }catch(e){}
 try{ document.getElementById('mapCompass').onclick=mcTap }catch(e){}
 try{ wkCompassOn() }catch(e){}   /* ask at boot; a phone that needs a gesture answers on the first tap */
 try{ setInterval(mcDraw,400); mcDraw() }catch(e){}
