@@ -572,7 +572,7 @@ var FLAB={ar:{'-5':'بدروم 5','-4':'بدروم 4','-3':'بدروم 3','-2':'
 var FSHORT={'-5':'B5','-4':'B4','-3':'B3','-2':'B2','-1':'B1','0':'G','M':'M'};
 function fshort(k){return FSHORT[k]||k}
 function unitLabel(id){
-  var m=id.replace(/^K[\d.]+_store_/,'');
+  var m=String(id).replace(/^[A-Z]{1,3}[\d.]*_store_/i,'');
   if(/^kiosk/i.test(m)) return 'Kiosk '+m.replace(/kiosk/i,'');
   if(/^atm/i.test(m)) return 'ATM '+m.replace(/^atm_?/i,'');
   if(/^gate/i.test(m)) return 'Gate '+m.replace(/^gate/i,'');
@@ -1073,6 +1073,10 @@ function shopsLoad(){
 }
 function showSheet(si,ui){
   var st=STORES[si], u=st.u[ui]||null, fs=storeFloors(st);
+  try{
+    var oldL=document.querySelectorAll('.csmCardLine');
+    for(var oi=0;oi<oldL.length;oi++){ oldL[oi].parentNode.removeChild(oldL[oi]) }
+  }catch(e){}
   $('#shName').textContent=dsp(st.n);
   var meta=$('#shMeta'); meta.innerHTML='';
   var fl=$('#shFloors'); fl.innerHTML='';
@@ -1105,6 +1109,8 @@ function showSheet(si,ui){
   var catA=ci?(ci.cat_ar||''):'', catE=ci?(ci.cat_en||''):'';
   var subA=ci?(ci.sub_ar||''):'', subE=ci?(ci.sub_en||''):'';
   if(catA && catA!=='الأكشاك'){
+    if(subA && subA===catA) subA='';
+    if(subE && subE===catE) subE='';
     cardLine((lang==='ar'?'النشاط: ':'Category: ')+(lang==='ar'?catA+(subA?' · '+subA:''):catE+(subE?' · '+subE:'')));
   }
   if(ci && ci.phone){
@@ -1120,7 +1126,12 @@ function showSheet(si,ui){
     var dd=document.createElement('div');
     dd.style.cssText='margin-top:6px;font-size:calc(12px * var(--wfs,1));color:var(--muted);font-weight:600;line-height:1.55;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden';
     dd.className='csmCardLine';
-    dd.textContent=ci.desc_ar;
+    var dtxt=String(ci.desc_ar).replace(/\s+/g,' ').trim();
+    if(/[،,]$/.test(dtxt)){
+      var cut=Math.max(dtxt.lastIndexOf('.'),dtxt.lastIndexOf('؟'),dtxt.lastIndexOf('!'));
+      dtxt=(cut>10)?dtxt.slice(0,cut+1):'';
+    }
+    if(dtxt) dd.textContent=dtxt; else dd.style.display='none';
     meta.parentNode.insertBefore(dd, cardAfter.nextSibling);
     cardAfter=dd;
   }
@@ -1307,7 +1318,7 @@ function arName(n){
   if(ARN[n]) return ARN[n];
   return c;
 }
-function dsp(n){ return (lang==='ar')?arName(n):(n||'') }
+function dsp(n){ var v=String(n||'').replace(/\s+/g,' ').trim(); return (lang==='ar')?arName(v):v }
 
 /* --- forgiving keys: how a name sounds, not how it is spelled --- */
 var L2A2=[['sh','\u0634'],['ch','\u062a\u0634'],['th','\u062b'],['kh','\u062e'],['gh','\u063a'],['ph','\u0641'],['oo','\u0648'],['ee','\u064a'],['ou','\u0648'],['ea','\u064a'],['ck','\u0643'],['qu','\u0643'],['ss','\u0633'],['tt','\u062a'],['ll','\u0644'],['mm','\u0645'],['nn','\u0646'],['bb','\u0628'],['dd','\u062f'],['rr','\u0631']];
