@@ -98,10 +98,10 @@ main{position:relative;flex:1 1 auto;min-height:0;overflow:hidden;
 #map{width:100%;height:100%;display:block;touch-action:none}
 #map #stores>*{transition:opacity .25s ease}
 #map.hasSel #stores>*{opacity:.5}
-#map.hasSel #stores>*{opacity:.32}
-#map #stores>.sel{opacity:1 !important;fill:var(--amber) !important;stroke:#7c2d12 !important;
-  stroke-width:2.6px !important;vector-effect:non-scaling-stroke;
-  filter:drop-shadow(0 0 6px rgba(255,179,0,.85))}
+#map.hasSel #stores>*{opacity:.22}
+#map #stores>.sel{opacity:1 !important;fill:#e8453c !important;stroke:#fffdf7 !important;
+  stroke-width:3.6px !important;vector-effect:non-scaling-stroke;
+  filter:drop-shadow(0 0 9px rgba(232,69,60,.95)) drop-shadow(0 0 2px rgba(0,0,0,.45))}
 #map #services{opacity:.9}
 
 .chips{position:absolute;top:8px;left:8px;right:8px;display:flex;gap:6px;overflow-x:auto;
@@ -850,6 +850,23 @@ function setFloor(k){
   renderChips();
   if(typeof navAttach==='function') navAttach();
   try{ placesDraw() }catch(e){}
+  try{ applySel() }catch(e){}
+}
+/* put the highlight back on the selected unit for whatever floor is now on screen */
+function applySel(){
+  var old=svg.querySelectorAll('#stores>.sel');
+  for(var i=0;i<old.length;i++) old[i].classList.remove('sel');
+  svg.classList.remove('hasSel');
+  if(!sel) return;
+  var st=STORES[sel.si]; if(!st||!st.u) return;
+  var u=st.u[sel.ui]||st.u[0]; if(!u||u.f!==floor) return;
+  var n=0;
+  st.u.forEach(function(x){
+    if(x.f!==floor||!x.i) return;
+    var el=svg.querySelector('[id="'+x.i+'"]');
+    if(el){ el.classList.add('sel'); n++ }
+  });
+  if(n){ svg.classList.add('hasSel'); pill.textContent=dsp(st.n); pill.classList.add('on'); placePill() }
 }
 function renderChips(){
   var box=$('#chips'); box.innerHTML='';
@@ -1131,6 +1148,12 @@ function clearSel(refit){
   } else if(refit) animateTo(fitVb(),380);
 }
 var pushed=false;
+window.addEventListener('resize',function(){
+  setTimeout(function(){ try{ applySel(); placePill() }catch(e){} },140);
+});
+window.addEventListener('orientationchange',function(){
+  setTimeout(function(){ try{ applySel(); placePill() }catch(e){} },240);
+});
 window.addEventListener('popstate',function(){
   if(pushed){ pushed=false; if(document.body.classList.contains('sheetOpen')) clearSel(false); }
 });
@@ -1364,6 +1387,17 @@ function showSheet(si,ui){
   }
   shRenderDetails(u.i||(st.u[0]&&st.u[0].i)||null);
   document.body.classList.add('sheetOpen');
+  try{ applySel() }catch(e){}
+  /* the sheet's real height is only known once it is laid out: bring the unit back above it */
+  try{
+    if(selBox) setTimeout(function(){
+      try{
+        if(selBox && document.body.classList.contains('sheetOpen'))
+          animateTo(focusVb(selBox.x,selBox.y,selBox.x2-selBox.x,selBox.y2-selBox.y,0.5),320);
+        applySel();
+      }catch(e){}
+    },180);
+  }catch(e){}
 }
 $('#shClose').onclick=function(){ clearSel(false) };   /* closing the card keeps the current zoom and pan */
 /* the guide flow: pick the shop, then it asks where you are, then you walk */
