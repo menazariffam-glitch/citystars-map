@@ -886,8 +886,9 @@ $('#shGo').onclick=function(){
   wkOpen();
   wkTo={name:st.n,p:(d&&d.c)||null,si:si};
   var f=$('#wkTo'); if(f){ f.textContent=dsp(st.n); f.className='wk-pick' }
+  window.wkAutoStart=true;
   if(!wkLoc){ try{ wkLocFlow(); return }catch(e){} }
-  wkReady();
+  wkReady(); wkStart();
 };
 
 /* ---------- search ---------- */
@@ -1664,7 +1665,11 @@ function wkPickPlace(opts){
     list.appendChild(head((lang==='ar'?'الباركينج':'Parking')+' · '+parks.length));
     parks.forEach(function(k){
       list.appendChild(row({icon:'P',name:flabel(k),sub:fshort(k),chev:1,
-        on:function(){ view={v:'parklifts',park:k}; render() }}));
+        on:function(){
+          /* the level is his place: show that level on the map, then take the lift up */
+          try{ setFloor(k) }catch(e){}
+          view={v:'parklifts',park:k}; render();
+        }}));
     });
   }
   function renderParkLifts(){
@@ -2049,6 +2054,7 @@ function wkFinishLoc(v, PA, rightSi, kind){
   } else {
     wkNote(wt('locSet')+' · '+(lang==='ar'?'الاتجاه مش واضح، هيمشي بالسهم':'facing unclear'));
   }
+  if(window.wkAutoStart && wkTo){ window.wkAutoStart=false; wkStart(); }
 }
 function wkPickDestAndGo(){
   wkPickStore(function(t){
@@ -3009,7 +3015,7 @@ function showCat(id){
   renderStoreList(list, catName(c)+' · '+list.length+(lang==='ar'?' محل':' stores'));
   if(nearMode){ var a2=nearAnchor(); if(a2) showRefRow(a2) }
 }
-var nearRef=null;   /* the place «الأقرب ليّا» measures from, always shown and always changeable */
+var nearRef=null; window.wkAutoStart=false;   /* the place «الأقرب ليّا» measures from, always shown and always changeable */
 function nearAnchor(){
   if(nearRef && nearRef.p) return nearRef;
   try{ if(typeof wkLoc!=='undefined' && wkLoc && wkLoc.p) return {p:wkLoc.p, n:(wkLoc.name||wt('myLoc'))} }catch(e){}
