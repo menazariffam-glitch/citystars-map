@@ -1415,7 +1415,7 @@ var WT={
    calibHint:'امشي ١٠ خطوات جنب مسافة معروفة واكتب المسافة بالأمتار', save:'حفظ',
    scale:'المقياس: كام متر لكل وحدة على الخريطة', scaleHint:'المسافة بين بوابة ٦ وبوابة ٥',
    reset:'استعادة الافتراضي', noCompass:'البوصلة مش متاحة', align:'ظبّط البوصلة',
-   alignHint:'اقف باصص في اتجاه المسار ودوس ظبّط البوصلة', auto:'عدّ الخطوات أوتوماتيك',
+   auto:'عدّ الخطوات أوتوماتيك',
    fwd:'قدامك', turnR:'لف يمين', turnL:'لف شمال', arrived:'وصلت', startHere:'انت هنا',
    route:'المسار', of:'من', close:'قفل', cur:'خطوتك', to2:'رايح',
    myLoc:'موقعى — حدد مكانك بالظبط', at:'انت واقف عند', youAt:'انت عند', hereTag:'انت هنا', yourSpot:'ده مكانك', whoRight:'مين على يمينك؟', onRight:'على يمينك', inFront:'واقف قصاده',
@@ -3361,13 +3361,13 @@ var WKC={
  ar:{ok:'البوصلة شغالة', wait:'البوصلة بتشتغل…',
    inapp:'البوصلة: افتح اللينك في كروم', denied:'البوصلة: الصلاحية مرفوضة — اضغط للإصلاح',
    blocked:'البوصلة: مفيش قراءة حركة — اضغط', noabs:'البوصلة: الموبايل مش بيبعت اتجاه — اضغط',
-   rel:'البوصلة نسبية: اضغط وانت في اتجاه المسار',
-   unstable:'البوصلة: مش ثابتة — اضغط للمعايرة'},
+   rel:'البوصلة: الموبايل مش بيبعت اتجاه — اضغط',
+   unstable:'البوصلة مش ثابتة — حرّك الموبايل على شكل ٨'},
  en:{ok:'Compass working', wait:'Starting the compass…',
    inapp:'Compass: open the link in Chrome', denied:'Compass: permission denied — tap to fix',
    blocked:'Compass: no motion readings — tap', noabs:'Compass: the phone sends no direction — tap',
-   rel:'Compass is relative: tap while facing the route',
-   unstable:'Compass: unstable — tap to calibrate'}
+   rel:'Compass: the phone sends no direction — tap',
+   unstable:'Compass is unstable — move the phone in a figure 8'}
 };
 function wkInApp(){ return /Telegram|FBAN|FBAV|Instagram|Line\/|Twitter/i.test(navigator.userAgent||'') }
 /* A spread over a time window cannot tell a wobbling magnetometer from a real turn:
@@ -3427,7 +3427,7 @@ function wkCompassFix(){
   else if(st==='blocked') p.textContent=ar?'الصفحة مش بتستقبل قراءة حركة خالص. اقفل التاب وافتح اللينك تاني من كروم. لو لسه مفيش، اقفل كروم كله وافتحه من جديد.':'The page is getting no motion readings at all. Close the tab and open the link again in Chrome. If it stays empty, close Chrome completely and reopen it.';
   else if(st==='noabs') p.textContent=ar?'الموبايل ده مش بيبعت زاوية بوصلة، فمفيش بوصلة تتعرض. جرّب تحرّك الموبايل على شكل ٨ وافتح الصفحة تاني من كروم.':'This phone is not sending a compass angle, so there is no heading to show. Try a figure-8 and reopen the page in Chrome.';
   else if(st==='unstable') p.textContent=ar?'البوصلة بتقرا بس مش ثابتة. حرّك الموبايل في الهوا على شكل ٨ مرتين وهي هتظبط لوحدها.':'The compass reads but wobbles. Move the phone in a figure-8 twice and it settles by itself.';
-  else p.textContent=ar?'البوصلة شغالة. لو السهم مش في اتجاهك، اقف باصص ناحية المشي ودوس «ظبّط البوصلة».':'The compass is working. If the arrow does not match the way you are facing, stand facing the route and tap "Align compass".';
+  else p.textContent=ar?'البوصلة شغالة وبتتحدّث لوحدها. لو لاحظت السهم بيلف لوحده، حرّك الموبايل على شكل ٨ وهو هيثبت.':'The compass is working and updates by itself. If the arrow starts drifting, move the phone in a figure-8 and it settles.';
   b.appendChild(p);
   if(st==='unstable'||st==='ok'){
     var m=document.createElement('div'); m.className='wk-hint';
