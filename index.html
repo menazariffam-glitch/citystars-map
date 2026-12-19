@@ -1099,7 +1099,7 @@ function showSheet(si,ui){
 }
 $('#shClose').onclick=function(){ clearSel(true) };
 /* the guide flow: pick the shop, then it asks where you are, then you walk */
-function shGoText(){ var b=$('#shGo'); if(b) b.textContent=(lang==='ar'?'مشي لهنا':'Walk here') }
+function shGoText(){ var b=$('#shGo'); if(b) b.textContent=(lang==='ar'?'وديني هناك':'Take me there') }
 $('#shFix').onclick=function(){ try{ moveStart() }catch(e){} };
 $('#shRename').onclick=function(){ try{ renameStart() }catch(e){} };
 $('#shGo').onclick=function(){
@@ -2554,20 +2554,69 @@ function wkIsAndroid(){ return /Android/i.test(navigator.userAgent||'') }
    with it, alpha stops tracking where they face, which is why the arrow pointed the
    wrong way. Build the rotation matrix, take the phone's own forward axis (top of the
    phone when flat, back of the phone when upright) and project it on the ground. */
+/* Heading = the compass bearing the top of the phone points to.
+   Earth frame is X=East, Y=North, Z=Up and the rotation is Rz(alpha)Rx(beta)Ry(gamma),
+   so alpha counts counter-clockwise from north: facing north reads 0 (N), east reads 90 (E).
+   Flat on the hand the top of the phone is the pointer; held up to the eye it is the back
+   of the phone. The screen angle is removed so a landscape phone still reads the way the
+   content points. */
+var WKRAW={a:null,b:null,g:null,screen:0,heading:null,axis:''};
+function wkScreenAngle(){
+  try{
+    if(window.screen && screen.orientation && typeof screen.orientation.angle==='number') return ((screen.orientation.angle%360)+360)%360;
+    if(typeof window.orientation==='number') return ((window.orientation%360)+360)%360;
+  }catch(e){}
+  return 0;
+}
 function wkHeadFromOrient(a,b,g){
   if(a===null||a===undefined||isNaN(a)) return null;
   b=(b===null||b===undefined||isNaN(b))?0:b;
   g=(g===null||g===undefined||isNaN(g))?0:g;
   var A=a*Math.PI/180,B=b*Math.PI/180,G=g*Math.PI/180;
   var cA=Math.cos(A),sA=Math.sin(A),cB=Math.cos(B),sB=Math.sin(B),cG=Math.cos(G),sG=Math.sin(G);
-  var yE=-cB*sA, yN=cA*cB;
-  var zE=-(cG*sA*sB+cA*sG), zN=-(sA*sG-cA*cG*sB);
-  var hy=Math.hypot(yE,yN), hz=Math.hypot(zE,zN);
-  var E,N;
-  if(hz>hy){ E=zE; N=zN } else { E=yE; N=yN }
-  if(Math.hypot(E,N)<0.08) return null;
-  return ((Math.atan2(E,N)*180/Math.PI)%360+360)%360;
+  var tx=-sA*cB, ty=cA*cB;                    /* top of the phone, on the ground */
+  var nx=cA*sG+sA*sB*cG, ny=sA*sG-cA*sB*cG;   /* out of the screen; the back of the phone is -n */
+  var ht=Math.hypot(tx,ty), hn=Math.hypot(nx,ny);
+  var hx,hy,axis;
+  if(ht>=0.35 && ht>=hn){ hx=tx; hy=ty; axis='top' }        /* held flat: the top points the way */
+  else { hx=-nx; hy=-ny; axis='back' }                      /* held up: the back of the phone does */
+  WKRAW.a=a; WKRAW.b=b; WKRAW.g=g; WKRAW.screen=wkScreenAngle(); WKRAW.axis=axis;
+  if(Math.hypot(hx,hy)<0.08){ WKRAW.heading=null; return null }
+  var hd=((Math.atan2(hx,hy)*180/Math.PI)%360+360)%360;
+  var sc=WKRAW.screen;
+  if(sc) hd=((hd-sc)%360+360)%360;            /* the content's up is not the phone's top when turned */
+  WKRAW.heading=hd;
+  return hd;
 }
+/* self-check: known alpha values must land on the right letter, with no phone needed */
+function compassLetter(h){
+  if(h===null||h===undefined) return '';
+  var d=((h%360)+360)%360;
+  if(d>=315||d<45) return 'N';
+  if(d<135) return 'E';
+  if(d<225) return 'S';
+  return 'W';
+}
+function compassSelfTest(){
+  var cases=[
+    {a:0,   b:90, g:0, want:'N', why:'upright facing north'},
+    {a:90,  b:90, g:0, want:'W', why:'upright facing west (alpha counts counter-clockwise)'},
+    {a:270, b:90, g:0, want:'E', why:'upright facing east'},
+    {a:180, b:90, g:0, want:'S', why:'upright facing south'},
+    {a:0,   b:0,  g:0, want:'N', why:'flat on the hand facing north'},
+    {a:270, b:0,  g:0, want:'E', why:'flat on the hand facing east'},
+    {a:180, b:0,  g:0, want:'S', why:'flat on the hand facing south'}
+  ];
+  var out=[], pass=0;
+  for(var i=0;i<cases.length;i++){
+    var c=cases[i], h=wkHeadFromOrient(c.a,c.b,c.g), got=compassLetter(h);
+    var ok=(got===c.want);
+    if(ok) pass++;
+    out.push({case:c.why, alpha:c.a, beta:c.b, heading:(h===null?null:Math.round(h)), want:c.want, got:got, ok:ok});
+  }
+  return {pass:pass, total:cases.length, results:out};
+}
+try{ window.__compassTest=compassSelfTest }catch(e){}
 function wkOnOrient(e){
   var h=null, rl=null;
   if(typeof e.webkitCompassHeading==='number' && !isNaN(e.webkitCompassHeading)) h=((e.webkitCompassHeading%360)+360)%360;
@@ -3192,7 +3241,7 @@ $('#wkSet').onclick=function(){
     var d=parseFloat(ci.value);
     if(d>0.5){ WK.cal=d/10; wkSave(); upd(); ci.value=''; ci.placeholder=(lang==='ar'?'اتحفظت ✓':'saved ✓') }
   };
-  ab.onclick=function(){ wkAutoSteps(!WK.auto); ab.textContent=WK.auto?'شغال':'مقفول' };
+  ab.onclick=function(){ wkAutoSteps(!WK.auto); ab.textContent=WK.auto?(lang==='ar'?'شغال':'on'):(lang==='ar'?'مقفول':'off') };
   rs.onclick=function(){ WK={h:175,stride:0,cal:0,s:(NAVD.s||0.1),auto:WK.auto,fs:(WK.fs==null?1:+WK.fs)}; wkSave(); hi.value=175; si2.value=wkS(); wkFont(); upd() };
   wkModal(lang==='ar'?'إعدادات المشي':'Walking settings',b,upd);
 };
@@ -3598,6 +3647,14 @@ function wkCompassFix(){
     m.textContent=(ar?'ثبات البوصلة: ':'heading stability: ')+wkHeadStab(wkOriAbsCnt===0)+'%';
     b.appendChild(m);
   }
+  var raw=document.createElement('div'); raw.className='wk-hint'; raw.style.marginTop='6px';
+  function r1(v){ return (v===null||v===undefined)?'—':String(Math.round(v*10)/10) }
+  raw.textContent=(ar?'قراءة الموبايل: α=':'Phone reading: alpha=')+r1(WKRAW.a)+
+    (ar?' β=':' beta=')+r1(WKRAW.b)+(ar?' γ=':' gamma=')+r1(WKRAW.g)+
+    (ar?' · الشاشة ':' · screen ')+r1(WKRAW.screen)+(ar?'°':'°')+
+    (ar?' · الاتجاه ':' · heading ')+(WKRAW.heading===null?'—':r1(WKRAW.heading)+'° '+compassLetter(WKRAW.heading))+
+    (WKRAW.axis?(ar?' · ('+ (WKRAW.axis==='top'?'من فوق':'من ضهر الموبايل') +')':' · ('+WKRAW.axis+')'):'');
+  b.appendChild(raw);
   function addBtn(txt,fn){
     var x=document.createElement('button'); x.className='wk-pick'; x.style.marginTop='8px'; x.textContent=txt;
     x.onclick=function(){ wkModalClose(); try{ fn() }catch(e){} };
