@@ -3330,7 +3330,7 @@ function wkCompassFix(){
 /* ---------- «إضافة معلومة»: add a place the map is missing ---------- */
 var PLACES=[];                 /* places merged from the backend */
 var wkAddCapture=null, wkAddAt=0, wkLocRefSi=null;
-var ADD={cat:null,sub:null,name:'',p:null,floor:'1',ref:'',refName:'',dist:0,dir:''};
+var ADD={cat:null,sub:null,name:'',p:null,floor:'1',ref:'',refName:'',refIsStore:false,dist:0,dir:''};
 
 var ADDT={
  ar:{btn:'إضافة معلومة', pickCat:'نوع المكان', pickSub:'التصنيف الفرعي', nameQ:'اسم المكان',
@@ -3461,7 +3461,7 @@ function addRunLoc(){
     var refSi=wkLocRefSi;
     if(refSi!==null && refSi!==undefined && STORES[refSi]){
       var st=STORES[refSi];
-      ADD.refName=st.n;
+      ADD.refName=st.n; ADD.refIsStore=true;
       ADD.ref='';
       for(var i=0;i<st.u.length;i++){ if(st.u[i].f==='1'&&st.u[i].i){ ADD.ref=st.u[i].i; break } }
       if(!ADD.ref && st.u[0]) ADD.ref=st.u[0].i||'';
@@ -3473,7 +3473,7 @@ function addRunLoc(){
         ADD.dir=addDirWord(dx,dy);
       }
     } else {
-      ADD.refName=loc.name||'';
+      ADD.refName=loc.name||''; ADD.refIsStore=false;
       ADD.ref='';
       ADD.floor=floor||'1';
       ADD.dist=0; ADD.dir='';
@@ -3496,7 +3496,8 @@ function addStepConfirm(){
   crumb.textContent=addCatLabel(ADD.cat)+' · '+ADD.sub+' · '+floorTag(ADD.floor);
   wrap.appendChild(crumb);
   var loc=document.createElement('div'); loc.className='add-loc';
-  var line=addT('near')+' '+ADD.refName;
+  var refLbl=ADD.refIsStore?dsp(ADD.refName):ADD.refName;
+  var line=addT('near')+' '+refLbl;
   if(ADD.dist) line+=' · '+addT('away')+' '+ADD.dist+' '+addT('m')+(ADD.dir?(' '+ADD.dir):'');
   loc.textContent=line;
   wrap.appendChild(loc);
