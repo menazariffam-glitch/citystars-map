@@ -266,6 +266,10 @@ body.walkOpen #mapwrap{margin-bottom:calc(var(--walkh,30vh) + 6px)}
 .hd-arrow[hidden]{display:none !important}
 header,header *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #svcTags{position:absolute;inset:0;pointer-events:none;z-index:7;overflow:hidden}
+.svcico{position:absolute;transform:translate(-50%,-50%);background:#b62528;color:#fff;
+  border:1.6px solid #fffdf7;border-radius:5px;min-width:19px;height:19px;padding:0 2px;
+  display:flex;align-items:center;justify-content:center;font:800 9px/1 system-ui,-apple-system,sans-serif;
+  letter-spacing:.2px;box-shadow:0 1px 3px rgba(0,0,0,.28);pointer-events:none}
 .svctag{position:absolute;transform:translate(-50%,-150%);background:rgba(255,253,247,.94);
   border:1px solid #e6ddc9;color:var(--navy);font-size:10px;font-weight:800;line-height:1.2;
   padding:1px 5px;border-radius:7px;white-space:nowrap;box-shadow:0 1px 3px rgba(11,22,32,.12)}
@@ -1013,7 +1017,6 @@ function svcScan(){
     SVC[id]={id:id,kind:m[1].toLowerCase(),floor:f,x:b.x+b.width/2,y:b.y+b.height/2,w:b.width,h:b.height,k:0,el:els[i],t0:(els[i].getAttribute('transform')||'')};
   }
   try{ svcScale() }catch(e){}
-  try{ svcDots() }catch(e){}
   try{ svcTags() }catch(e){}
   try{ requestAnimationFrame(function(){ svcScale(); svcTagsPlace(); }) }catch(e){}
 }
@@ -1057,6 +1060,14 @@ function svcTags(){
   Object.keys(SVC).forEach(function(id){
     var s=SVC[id];
     if(s.kind==='atm') return;          /* the ATM pictograms are many and already obvious */
+    /* the plan draws the WC as a beige box that reads as nothing: draw our own badge */
+    if(s.kind==='wc'||s.kind==='disabledwc'){
+      var ico=document.createElement('div');
+      ico.className='svcico';
+      ico.textContent=(s.kind==='wc')?'WC':'WC \u267F';
+      box.appendChild(ico);
+      s.ico=ico;
+    }
     var d=document.createElement('div');
     d.className='svctag';
     d.textContent=svcName(s.kind);
@@ -1076,10 +1087,13 @@ function svcTagsPlace(){
     var s=SVC[id]; if(!s.tag) return;
     var p=toClient(s.x,s.y);
     var x=p.x-wr.left, y=p.y-wr.top;
-    if(x<-40||y<-20||x>wr.width+40||y>wr.height+40){ s.tag.style.display='none'; return }
-    s.tag.style.display='';
+    var off=(x<-40||y<-20||x>wr.width+40||y>wr.height+40);
+    s.tag.style.display=off?'none':'';
+    if(s.ico) s.ico.style.display=off?'none':'';
+    if(off) return;
     s.tag.style.left=x+'px';
     s.tag.style.top=y+'px';
+    if(s.ico){ s.ico.style.left=x+'px'; s.ico.style.top=y+'px' }
   });
 }
 function svcName(kind){ return SVC_NAME[lang==='ar'?'ar':'en'][kind]||kind }
@@ -1356,7 +1370,15 @@ function showSheet(si,ui){
     var dtxt=String(ci.desc_ar).replace(/\s+/g,' ').trim();
     if(/[،,]$/.test(dtxt)){
       var cut=Math.max(dtxt.lastIndexOf('.'),dtxt.lastIndexOf('؟'),dtxt.lastIndexOf('!'));
-      dtxt=(cut>10)?dtxt.slice(0,cut+1):'';
+      if(cut>10){ dtxt=dtxt.slice(0,cut+1) }
+      else{
+        /* no sentence end at all: keep the text, cut it at a word and end with «…» */
+        dtxt=dtxt.replace(/[،,\s]+$/,'');
+        if(dtxt.length>160){
+          var sp=dtxt.lastIndexOf(' ',160);
+          dtxt=dtxt.slice(0,(sp>80?sp:160)).replace(/[،,\s]+$/,'')+'…';
+        }
+      }
     }
     if(dtxt) dd.textContent=dtxt; else dd.style.display='none';
     meta.parentNode.insertBefore(dd, cardAfter.nextSibling);
@@ -1554,9 +1576,8 @@ var ARN_FIX={'Reception':'استقبال'};
 function arName(n){
   if(!n) return '';
   var c=String(n).replace(/[\u064b-\u0652\u0670]/g,'').replace(/\s+/g,' ').trim();
-  if(ARN[c]) return ARN[c];
-  if(ARN[n]) return ARN[n];
-  return c;
+  var out=ARN[c]||ARN[n]||c;
+  return String(out).replace(/\s+/g,' ').trim();     /* a stored name may carry a double space */
 }
 function dsp(n){ var v=String(n||'').replace(/\s+/g,' ').trim(); return (lang==='ar')?arName(v):v }
 
@@ -1846,6 +1867,7 @@ $('#langBtn').onclick=function(){
   lang=(lang==='ar')?'en':'ar';
   try{localStorage.setItem(LANG_KEY,lang)}catch(e){}
   applyLang();
+  try{ svcTags() }catch(e){}          /* the map's service names follow the language too */
 };
 
 /* ---------- install ---------- */
