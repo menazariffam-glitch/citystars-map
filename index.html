@@ -554,11 +554,11 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 var T={
   ar:{sub:'خريطة المول',search:'دوّر على محل أو براند…',res:function(n){return n+' محل'},
-      none:'مفيش محل بالاسم ده',floor:'الدور',unit:'وحدة',
+      none:'مفيش محل بالاسم ده',near:'قريب من',floor:'الدور',unit:'وحدة',
       noLoc:'المحل ده مش متحدد على الخريطة',hint:'اسحب للتحريك · اقرص للتكبير',install:'ثبّت',
       onFloors:'موجود في',uno:'تطبيق غير رسمي · مش تابع لسيتي ستارز'},
   en:{sub:'Mall map',search:'Search a store or brand…',res:function(n){return n+' stores'},
-      none:'No store with that name',floor:'Floor',unit:'Unit',
+      none:'No store with that name',near:'Did you mean',floor:'Floor',unit:'Unit',
       noLoc:'No location on the map for this store',hint:'Drag to move · pinch to zoom',install:'Install',
       onFloors:'On floors',uno:'Unofficial app · not affiliated with City Stars'}
 };
@@ -1338,6 +1338,25 @@ function sScore(t,nq,toks,minSub){
   if(toks.length>1 && toks.every(function(x){return t.indexOf(x)>-1})) return 22;
   return 0;
 }
+/* nearest names when a query hits nothing: same sound-key, small distance */
+function suggest(text,n){
+  var qk=cons(text); if(!qk||qk.length<2) return [];
+  var scored=[];
+  for(var k=0;k<IDX.length;k++){
+    var it=IDX[k], best=9;
+    var cands=[it.x,it.y,it.z,it.n,it.a];
+    for(var ci=0;ci<cands.length;ci++){
+      var c=cands[ci]; if(!c) continue;
+      if(c.indexOf(qk)===0){ best=0; break }
+      if(qk.length>=3 && c.indexOf(qk)>=0){ if(best>1) best=1; continue }
+      var d=lev2(qk,c);
+      if(d<best) best=d;
+    }
+    if(best<=2) scored.push([best,k]);
+  }
+  scored.sort(function(a,b){ return a[0]-b[0] || STORES[a[1]].n.length-STORES[b[1]].n.length });
+  return scored.slice(0,n||3).map(function(x){ return x[1] });
+}
 function search(text){
   var nq=norm(text); if(!nq) return [];
   var toks=nq.split(' '), out=[];
@@ -1400,12 +1419,22 @@ function renderResults(list){
   results.innerHTML='';
   if(!q.value.trim()){ results.classList.remove('on'); return }
   if(!list.length){
+    var sug=(q.value.trim().length>=2)?suggest(q.value,3):[];
+    if(sug.length){
+      var c0=document.createElement('div'); c0.className='rcount'; c0.textContent=T[lang].near;
+      results.appendChild(c0);
+      sug.forEach(function(si){ results.appendChild(resultRow(si)) });
+      results.classList.add('on'); return;
+    }
     var e=document.createElement('div'); e.className='empty'; e.textContent=T[lang].none;
     results.appendChild(e); results.classList.add('on'); return;
   }
   var c=document.createElement('div'); c.className='rcount'; c.textContent=T[lang].res(list.length);
   results.appendChild(c);
-  list.forEach(function(si){
+  list.forEach(function(si){ results.appendChild(resultRow(si)) });
+  results.classList.add('on');
+}
+function resultRow(si){
     var st=STORES[si], fs=storeFloors(st);
     var b=document.createElement('button'); b.className='ritem';
     var nm=document.createElement('div'); nm.className='nm'; nm.dir='auto'; nm.textContent=dsp(st.n);
@@ -1420,9 +1449,7 @@ function renderResults(list){
       var ui=0; st.u.forEach(function(x,i){ if(x.f && ui===0) ui=i });
       select(si,ui);
     };
-    results.appendChild(b);
-  });
-  results.classList.add('on');
+    return b;
 }
 var tmr=null;
 q.addEventListener('input',function(){
@@ -3242,14 +3269,14 @@ function vStop(){
   try{ if(vRec){ vRec.onresult=null; vRec.onerror=null; vRec.onend=null; vRec.stop() } }catch(e){}
   vRec=null; if(vBtn) vBtn.classList.remove('on');
 }
-function vStart(input,btn,msgEl){
+function vStart(input,btn,msgEl,altLang){
   vStop(); vBtn=btn; vMsg=msgEl; vHide();
   try{ input.blur() }catch(e){}
   if(!SR){ vShow(vmsg('unsupported')); try{input.focus()}catch(e){} return }
   if(navigator.onLine===false){ vShow(vmsg('offline')); try{input.focus()}catch(e){} return }
   var r;
   try{ r=new SR() }catch(e){ vShow(vmsg('unsupported')); return }
-  r.lang=(lang==='ar')?'ar-EG':'en-US';
+  r.lang=altLang?((lang==='ar')?'en-US':'ar-EG'):((lang==='ar')?'ar-EG':'en-US');
   r.interimResults=true; r.continuous=false; r.maxAlternatives=1;
   r.onresult=function(ev){
     var txt='',i;
@@ -3259,6 +3286,14 @@ function vStart(input,btn,msgEl){
       input.value=txt;
       try{ input.dispatchEvent(new Event('input',{bubbles:true})) }catch(e){}
       vHide();
+      /* what it heard is the text in the box, editable; nothing found -> try the other language once */
+      if(!altLang){
+        var hits=0; try{ hits=search(txt).length }catch(e){}
+        if(!hits){
+          try{ r.stop() }catch(e){}
+          setTimeout(function(){ try{ vStart(input,btn,msgEl,true) }catch(e){} },140);
+        }
+      }
     }
   };
   r.onerror=function(ev){
