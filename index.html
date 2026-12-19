@@ -561,7 +561,7 @@ var LANG_KEY='csm.lang', lang='ar';
 try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
-var ADMIN_CODE='0000';   /* placeholder: replaced with the code the user picks */
+var ADMIN_CODE='2027';   /* the single value to change the admin code */
 function statOpen(){
   var b=document.createElement('div');
   var gate=document.createElement('div'); gate.className='wk-note';
@@ -585,8 +585,8 @@ function statShow(){
   wkModal(ar?'آخر ٧ أيام':'Last 7 days',b);
   fetch(SYNC.url+'?t='+Date.now(),{cache:'no-store'}).then(function(r){ return r.json() }).then(function(j){
     var st=j.stats||{};
-    var rows=[[ar?'فتح التطبيق':'Opens',st.opens7d],[ar?'بحث':'Searches',st.searches7d],
-              [ar?'مشي':'Walks',st.walks7d],[ar?'إضافة مكان':'Places added',st.adds7d],
+    var rows=[[ar?'فتحات':'Opens',st.opens7d],[ar?'بحث':'Searches',st.searches7d],
+              [ar?'مشي':'Walks',st.walks7d],[ar?'إضافة':'Adds',st.adds7d],
               [ar?'تصويت':'Votes',st.votes7d]];
     body.innerHTML='';
     rows.forEach(function(r){
@@ -4656,6 +4656,17 @@ function wkSettings(){
   });
   fbtns[(WK.fs==null?1:+WK.fs)]&&(fbtns[(WK.fs==null?1:+WK.fs)].className='wk-fsbtn on');
   f.appendChild(frow); b.appendChild(f);
+
+  /* contributors line: shown only when the backend reports a real number */
+  (function(){
+    var cl=document.createElement('div'); cl.className='wk-hint'; cl.style.cssText='margin:2px 0 10px;font-weight:700';
+    cl.id='setContrib'; cl.style.display='none';
+    b.appendChild(cl);
+    fetch(SYNC.url+'?t='+Date.now(),{cache:'no-store'}).then(function(r){ return r.json() }).then(function(j){
+      var n=Number(j&&j.contributors);
+      if(n>0){ cl.textContent=(ar?'ساعدنا ':'')+n+(ar?' مستخدم في تصحيح الخريطة':' users have helped fix the map'); cl.style.display='block' }
+    }).catch(function(){});
+  })();
 
   /* 2. add a place */
   var a=setFld(st('add'),st('addSub'));
