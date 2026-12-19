@@ -2145,8 +2145,6 @@ function wkLocCandidates(PA, excludeSi, aCenter){
 function wkSetLoc(p, facing, name){
   wkLoc={p:p,facing:facing,name:name||''};
   wkF0=(facing===null?null:facing);
-  if(wkAbs!==null && facing!==null) wkCal=((facing-wkAbs)%360+360)%360;
-  else if(wkRel!==null && facing!==null){ wkRelZero=wkRel; wkRelZeroBrg=facing }
   wkFrom={name:name||wt('myLoc'),p:p,loc:true};
   var f=$('#wkFrom'); if(f){ f.textContent=dsp(wkFrom.name); f.className='wk-pick' }
   wkReady();
@@ -2457,10 +2455,7 @@ function wkCompassOn(){
   }
 }
 function wkFacing(){
-  if(wkHeadLive()) return ((wkAbs+wkCal)%360+360)%360;
-  /* relative-only phone, already aligned once: rotate with him from the zero */
-  if(wkRelLive() && wkRelZero!==null && wkRelZeroBrg!==null)
-    return ((wkRelZeroBrg + (wkRel - wkRelZero))%360+360)%360;
+  if(wkHeadLive()) return ((wkAbs%360)+360)%360;
   if(wkF0!==null){
     if(WKR && WKR.i>0) return WKR.steps[WKR.i].bearing;
     return wkF0;
@@ -2475,25 +2470,10 @@ function wkArrow(){
   el.style.transform='rotate('+rot.toFixed(1)+'deg)';
   var a=Math.abs(rot);
   if(f===null){ el.style.transform='rotate(0deg)';
-    lbl.textContent=(wkRel!==null||wkAbs!==null)?wt('align'):(lang==='ar'?'مفيش بوصلة':'no compass'); return }
+    lbl.textContent=(lang==='ar'?'مفيش بوصلة':'no compass'); return }
   if(a<18) lbl.textContent=wt('fwd');
   else if(a>150) lbl.textContent=(lang==='ar'?'لف ورا':'turn around');
   else lbl.textContent=(rot>0?wt('turnR'):wt('turnL'))+' '+Math.round(a)+'°';
-}
-function wkAlign(){
-  if(!WKR) return;
-  var brg=WKR.steps[WKR.i].bearing;
-  if(wkAbs!==null){
-    wkCal=((brg-wkAbs)%360+360)%360;
-    wkNote(lang==='ar'?'تمام، البوصلة مظبوطة':'Compass aligned');
-  } else if(wkRel!==null){
-    wkRelZero=wkRel; wkRelZeroBrg=brg; wkF0=brg;
-    wkNote(lang==='ar'?'تمام، البوصلة مظبوطة على اتجاهك':'Aligned to your direction');
-  } else {
-    wkF0=brg;
-    wkNote(lang==='ar'?'تمام، السهم هيبقى في اتجاه المشي':'Arrow now points along the route');
-  }
-  wkCompassOn(); wkArrow(); try{ wkCStatUpdate() }catch(e){}
 }
 
 /* ---------- steps counting ---------- */
@@ -3022,10 +3002,6 @@ $('#wkSet').onclick=function(){
   fbtns[(WK.fs==null?1:+WK.fs)]&&(fbtns[(WK.fs==null?1:+WK.fs)].className='wk-fsbtn on');
   fw.appendChild(frow); b.appendChild(fw);
 
-  var al=document.createElement('div'); al.className='wk-fld';
-  var alb=document.createElement('button'); alb.className='wk-pick'; alb.textContent=wt('align');
-  al.appendChild(alb); b.appendChild(al);
-
   var sy=document.createElement('div'); sy.className='wk-fld';
   sy.innerHTML='<label>'+wt('syncUrl')+'</label><div class="wk-hint" style="margin:0 0 6px">'+wt('syncUrlHint')+'</div>';
   var sui=document.createElement('input'); sui.className='wk-in'; sui.type='url'; sui.inputMode='url';
@@ -3417,8 +3393,7 @@ function wkCState(){
   }
   if(wkOriRelCnt>0){
     if(!wkRelLive() && now-wkRelAt>4000) return 'blocked';
-    if(wkRelZero===null) return 'rel';
-    return wkHeadUnstable(true)?'unstable':'ok';
+    return 'noabs';                 /* relative motion only: no absolute north to show */
   }
   if(wkInApp()) return 'inapp';
   if(wkNeedPerm() && wkPermState==='denied') return 'denied';
@@ -3440,9 +3415,8 @@ function wkCompassFix(){
   if(st==='inapp') p.textContent=ar?'انت فاتح اللينك جوه متصفح تطبيق (تليجرام أو فيسبوك)، وده مش بيسمح للصفحة تقرا الحركة. افتح نفس اللينك في كروم.':'You opened the link inside an app browser (Telegram or Facebook), which does not give the page motion readings. Open the same link in Chrome.';
   else if(st==='denied') p.textContent=ar?'الصلاحية مرفوضة. دوس «اسمح بالحركة» وسيب الإذن يظهر. لو مش ظهر تاني: الإعدادات ← Safari ← حركة واتجاه ← اسمح.':'Permission is denied. Tap "Allow motion" and accept the prompt. If it does not appear again: Settings → Safari → Motion & Orientation Access → allow.';
   else if(st==='blocked') p.textContent=ar?'الصفحة مش بتستقبل قراءة حركة خالص. اقفل التاب وافتح اللينك تاني من كروم. لو لسه مفيش، اقفل كروم كله وافتحه من جديد.':'The page is getting no motion readings at all. Close the tab and open the link again in Chrome. If it stays empty, close Chrome completely and reopen it.';
-  else if(st==='rel') p.textContent=ar?'موبايلك بيبعت حركة واتجاه نسبي بس، مش اتجاه مطلق (زي ما بيحصل في كروم على أندرويد). فمحتاجين نقطة بداية: اقف وانت في اتجاه المشي — نفس اتجاه أول خط في المسار — ودوس «ظبّط البوصلة». بعد كده السهم هيلف معاك لوحد ما تلف. لو حسيت السهم بدأ يلف لوحده، ظبّطه تاني.':'Your phone sends motion with a relative direction only, not an absolute heading (that is normal in Chrome on Android). It needs one starting point: stand facing the way the route goes, then tap "Align compass". After that the arrow turns with you. If it starts drifting, align again.';
-  else if(st==='noabs') p.textContent=ar?'الموبايل بيبعت حركة بس من غير زاوية اتجاه. اقف في اتجاه المسار ودوس «ظبّط البوصلة» والسهم هيمشي معاك.':'The phone sends motion but no direction angle. Stand facing along the route and tap "Align compass"; the arrow will follow you.';
-  else if(st==='unstable') p.textContent=ar?'البوصلة بتقرا بس مش ثابتة. حرّك الموبايل في الهوا على شكل ٨ مرتين، وبعدين دوس «ظبّط البوصلة».':'The compass reads but wobbles. Move the phone in a figure-8 twice, then tap "Align compass".';
+  else if(st==='noabs') p.textContent=ar?'الموبايل ده مش بيبعت زاوية بوصلة، فمفيش بوصلة تتعرض. جرّب تحرّك الموبايل على شكل ٨ وافتح الصفحة تاني من كروم.':'This phone is not sending a compass angle, so there is no heading to show. Try a figure-8 and reopen the page in Chrome.';
+  else if(st==='unstable') p.textContent=ar?'البوصلة بتقرا بس مش ثابتة. حرّك الموبايل في الهوا على شكل ٨ مرتين وهي هتظبط لوحدها.':'The compass reads but wobbles. Move the phone in a figure-8 twice and it settles by itself.';
   else p.textContent=ar?'البوصلة شغالة. لو السهم مش في اتجاهك، اقف باصص ناحية المشي ودوس «ظبّط البوصلة».':'The compass is working. If the arrow does not match the way you are facing, stand facing the route and tap "Align compass".';
   b.appendChild(p);
   if(st==='unstable'||st==='ok'){
@@ -3459,7 +3433,6 @@ function wkCompassFix(){
     wkListening=false; wkPermState='unknown'; wkOriCnt=0; wkOriAbsCnt=0; wkOriRelCnt=0; wkHist=[]; wkRHist=[]; wkCompassOn();
     setTimeout(function(){ wkCStatUpdate() },1500);
   });
-  if(st==='unstable'||st==='rel'||st==='noabs'||st==='ok') addBtn(wt('align'),function(){ wkAlign(); setTimeout(wkCStatUpdate,300) });
   if(st==='unstable') addBtn(ar?'شوف الثبات دلوقتي':'Check stability now',function(){ wkCompassFix() });
   wkModal(ar?'البوصلة':'Compass', b);
 }
@@ -3921,12 +3894,17 @@ function moveCaptured(loc){
   wkModal(addT('fix'),b);
 }
 /* ---------- compass marker on the map ---------- */
-var MC_TXT={ar:{n:'ش',e:'ق',s:'ج',w:'غ',off:'مفيش بوصلة',cal:'محتاج ظبط'},
-            en:{n:'N',e:'E',s:'S',w:'W',off:'no compass',cal:'needs setting'}};
+var MC_TXT={ar:{n:'ش',e:'ق',s:'ج',w:'غ',off:'مفيش بوصلة',cal:'حرّك الموبايل على شكل ٨'},
+            en:{n:'N',e:'E',s:'S',w:'W',off:'no compass',cal:'move the phone in a figure 8'}};
+var wkAutoFixAt=0;
+function mcAutoFix(){
+  /* a wobbling compass is re-locked by itself: drop the old smoothing and let it settle */
+  if(wkHeadLive() && wkHeadUnstable(false) && Date.now()-wkAutoFixAt>3000){
+    wkAutoFixAt=Date.now(); wkHeadSm=null; wkHist=[];
+  }
+}
 function mcHead(){
   if(wkHeadLive()) return ((wkAbs%360)+360)%360;
-  if(wkRelLive() && wkRelZero!==null && wkRelZeroBrg!==null)
-    return ((wkRelZeroBrg+(wkRel-wkRelZero))%360+360)%360;
   return null;
 }
 function mcDraw(){
@@ -3934,9 +3912,10 @@ function mcDraw(){
   var rose=document.getElementById('mcRose'), txt=document.getElementById('mcTxt');
   if(!rose||!txt) return;
   var T=MC_TXT[lang==='ar'?'ar':'en'];
+  try{ mcAutoFix() }catch(e){}
   var st=wkCState();
   var h=mcHead();
-  var live=(h!==null && (st==='ok'||st==='unstable'));
+  var live=(h!==null && st==='ok');
   if(live){
     rose.setAttribute('transform','rotate('+h.toFixed(1)+' 24 24)');
     var d=h, lab;
@@ -3945,7 +3924,7 @@ function mcDraw(){
     el.classList.remove('off');
   } else {
     rose.setAttribute('transform','rotate(0 24 24)');
-    txt.textContent=(st==='rel'||st==='noabs'||st==='unstable')?T.cal:T.off;
+    txt.textContent=(st==='unstable')?T.cal:T.off;
     el.classList.add('off');
   }
 }
@@ -4015,7 +3994,7 @@ function renameStart(){
 var SETT={
  ar:{title:'الإعدادات', font:'حجم الخط', add:'إضافة معلومة', addSub:'ضيف مكان ناقص على الخريطة',
    stride:'طول خطوتك', height:'طولك (سم)', calib:'معايرة ١٠ خطوات', calibHint:'امشي ١٠ خطوات جنب مسافة معروفة واكتب المسافة بالأمتار',
-   save:'حفظ', compass:'البوصلة', align:'ظبّط البوصلة يدوي', fix8:'إصلاح بالحركة ٨',
+   save:'حفظ', compass:'البوصلة', fix8:'إصلاح بالحركة ٨',
    steps:'عدّاد الخطوات', auto:'العدّ التلقائي', on:'شغال', off:'مقفول', src:'المصدر: ', raw:'خطوات الموبايل: ',
    lang:'اللغة', share:'مشاركة موقعي', shareSub:'ابعت رسالة فيها اسم المكان اللي انت واقف عنده',
    vib:'الاهتزاز والتنبيه عند الوصول', vibOn:'شغال', vibOff:'مقفول',
@@ -4029,7 +4008,7 @@ var SETT={
    shareMsg:'أنا في سيتي ستارز', at:'عند', copied:'اتنسخ — الصقه في أي رسالة', copyHint:'انسخ الرسالة دي وابعتها'},
  en:{title:'Settings', font:'Text size', add:'Add a place', addSub:'Add a place the map is missing',
    stride:'Your step length', height:'Your height (cm)', calib:'Calibrate 10 steps', calibHint:'Walk 10 steps along a known distance and enter it in metres',
-   save:'Save', compass:'Compass', align:'Align the compass by hand', fix8:'Figure-8 fix',
+   save:'Save', compass:'Compass', fix8:'Figure-8 fix',
    steps:'Step counter', auto:'Auto counting', on:'on', off:'off', src:'Source: ', raw:'Phone steps: ',
    lang:'Language', share:'Share my location', shareSub:'Send a message with the place you are standing at',
    vib:'Vibrate and alert on arrival', vibOn:'on', vibOff:'off',
@@ -4143,11 +4122,9 @@ function wkSettings(){
 
   /* 4. compass */
   var cp=setFld(st('compass'));
-  var cp1=document.createElement('button'); cp1.className='wk-pick'; cp1.style.width='100%'; cp1.textContent=st('align');
-  cp1.onclick=function(){ wkAlign(); wkModalClose() };
-  var cp2=document.createElement('button'); cp2.className='wk-pick'; cp2.style.width='100%'; cp2.style.marginTop='8px'; cp2.textContent=st('fix8');
+  var cp2=document.createElement('button'); cp2.className='wk-pick'; cp2.style.width='100%'; cp2.textContent=st('fix8');
   cp2.onclick=function(){ try{ wkCompassFix() }catch(e){} };
-  cp.appendChild(cp1); cp.appendChild(cp2); b.appendChild(cp);
+  cp.appendChild(cp2); b.appendChild(cp);
 
   /* 5. step counter */
   var sp=setFld(st('steps'));
