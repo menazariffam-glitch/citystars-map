@@ -1057,6 +1057,7 @@ function norm(s){
   return s.split(' ').map(function(t){ return (t.length>3 && t.indexOf('\u0627\u0644')===0) ? t.slice(2) : t }).join(' ');
 }
 var IDX=STORES.map(function(st,i){ return {i:i,n:norm(st.n),a:norm(arAlias(st.n)),d:norm(arName(st.n))} });
+function rebuildIndex(){ IDX=STORES.map(function(st,i){ return {i:i,n:norm(st.n),a:norm(arAlias(st.n)),d:norm(arName(st.n))} }) }
 function sScore(t,nq,toks,minSub){
   if(!t) return 0;
   if(t===nq) return 100;
@@ -2624,7 +2625,7 @@ $('#wkDone').onclick=function(){
 };
 
 /* ---------- community corrections (Google Sheet + Apps Script) ---------- */
-var MAP_API='';                      // baked at build time
+var MAP_API='https://script.google.com/macros/s/AKfycbzPpTTsLhLgrSMXOrDMREQUVlKF2iKYhlvLqwRA25ENMGGt5d9tlZACguJFe6znSMbC/exec';   // deployed Apps Script (map-sync.gs)
 var SYNC={url:'',dev:'',over:{}};
 try{
   var _sj=JSON.parse(localStorage.getItem('csm.sync.v1')||'{}');
@@ -2651,6 +2652,7 @@ function syncApply(list){
     }
   });
   syncSave();
+  if(n){ try{ rebuildIndex() }catch(e){}; try{ catInit() }catch(e){}; try{ renderCats() }catch(e){} }
   return n;
 }
 function syncInit(){
@@ -3198,6 +3200,7 @@ function wkCompassFix(){
 /* ---------- boot ---------- */
 function boot(){
   applyLang();
+  try{ syncInit() }catch(e){}
   try{ wkFont() }catch(e){}
   try{ if(instHidden()) $('#installBtn').hidden=true }catch(e){}
   setFloor(floor);
