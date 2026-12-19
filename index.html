@@ -60,6 +60,10 @@ body.walkOpen .cats{display:none}
   border-bottom:1px solid var(--line);box-shadow:0 14px 26px rgba(11,22,32,.13);
   max-height:min(56vh,460px);overflow:auto;-webkit-overflow-scrolling:touch;display:none;z-index:45}
 #results.on{display:block}
+.nearhead{display:flex;align-items:center;gap:8px;padding:9px 14px;background:#fdf6e3;border-bottom:1px solid #efe0bf}
+.nearhead .nh{font-weight:800;color:var(--navy);font-size:calc(13px * var(--wfs,1))}
+.nearhead .nhp{color:var(--muted);font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nearhead .nhc{background:var(--navy);color:#fff;border-radius:9px;padding:5px 9px;font-size:calc(11.5px * var(--wfs,1));font-weight:700}
 .refrow{display:flex;align-items:center;gap:8px;width:100%;text-align:start;padding:10px 14px;
   background:#eef6fb;border-bottom:1px solid #d7e6f0;color:var(--navy);font-size:calc(12.5px * var(--wfs,1))}
 .refrow .rl{color:var(--muted);font-weight:600;white-space:nowrap}
@@ -133,6 +137,8 @@ body.sheetOpen #sheet{transform:translateY(0)}
 .sh-close{width:32px;height:32px;border-radius:50%;background:#f1f5f8;color:#5b6b7a;font-size:calc(18px * var(--wfs,1));
   display:flex;align-items:center;justify-content:center;flex:0 0 auto}
 .sh-meta{display:flex;align-items:center;gap:8px;margin-top:9px;flex-wrap:wrap;font-size:calc(12.5px * var(--wfs,1));color:var(--muted)}
+.sh-go{width:100%;margin-top:12px;background:var(--navy);color:#fff;border-radius:13px;
+  padding:12px;font-size:calc(14.5px * var(--wfs,1));font-weight:800}
 .sh-meta .tag{background:#eef4f9;color:#37536a;border-radius:8px;padding:4px 9px;font-weight:600}
 .sh-meta .tag.warn{background:#fdf3e2;color:#8a5a12}
 .sh-floors{display:flex;gap:6px;margin-top:12px;flex-wrap:wrap;align-items:center}
@@ -176,6 +182,10 @@ body.walkOpen #mapwrap{margin-bottom:calc(var(--walkh,30vh) + 6px)}
 .wk-go[disabled]{opacity:.4}
 .wk-demo{width:100%;margin-top:8px;color:var(--blue);font-size:calc(12.5px * var(--wfs,1));font-weight:600;padding:6px}
 .wk-note{font-size:calc(11.5px * var(--wfs,1));color:var(--muted);margin-top:8px;line-height:1.5}
+.wk-fullwrap{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}
+.wk-fullwrap .wk-in{margin-bottom:6px}
+.wk-full{max-height:46vh;overflow:auto;-webkit-overflow-scrolling:touch;border-radius:10px;background:#fbfdff}
+.wk-g2{position:sticky;top:0;background:#eef4f9;z-index:1}
 .wk-fsrow{display:flex;gap:6px;margin-top:6px}
 .wk-fsbtn{flex:1;padding:10px 4px;border-radius:11px;border:1px solid var(--line);background:#f1f6fa;
   font-size:calc(13px * var(--wfs,1));font-weight:700;color:var(--navy);white-space:nowrap}
@@ -401,6 +411,7 @@ body.walkRun main{background:linear-gradient(180deg,#fdf3dc 0%,#f8ecd2 100%)}
   </div>
   <div class="sh-meta" id="shMeta"></div>
   <div class="sh-floors" id="shFloors"></div>
+  <button class="sh-go" id="shGo">مشي لهنا</button>
 </section>
 
 <section id="walk" aria-live="polite">
@@ -866,6 +877,18 @@ function showSheet(si,ui){
   document.body.classList.add('sheetOpen');
 }
 $('#shClose').onclick=function(){ clearSel(true) };
+/* the guide flow: pick the shop, then it asks where you are, then you walk */
+function shGoText(){ var b=$('#shGo'); if(b) b.textContent=(lang==='ar'?'مشي لهنا':'Walk here') }
+$('#shGo').onclick=function(){
+  if(!sel) return;
+  var si=sel.si, st=STORES[si], d=NAVD.dest[String(si)];
+  document.body.classList.remove('sheetOpen');
+  wkOpen();
+  wkTo={name:st.n,p:(d&&d.c)||null,si:si};
+  var f=$('#wkTo'); if(f){ f.textContent=dsp(st.n); f.className='wk-pick' }
+  if(!wkLoc){ try{ wkLocFlow(); return }catch(e){} }
+  wkReady();
+};
 
 /* ---------- search ---------- */
 /* ---------- Arabic aliases for brand names ---------- */
@@ -2036,7 +2059,11 @@ function wkPickDestAndGo(){
   });
 }
 function wkLocFlow(){
-  wkPickStore(function(v){
+  var useFull=function(cb){
+    try{ wkPickPlace({title:(lang==='ar'?'انت فين؟':'Where are you?'),onPick:cb}); return }catch(e){}
+    wkPickStore(cb);
+  };
+  useFull(function(v){
     var PA=null;
     if(v.rect && v.si!==undefined){ var dp=wkDest(v.si,v.rect); if(dp) PA=dp.p }
     if(!PA) PA=v.p;
@@ -2065,6 +2092,97 @@ function wkLocFlow(){
     b.appendChild(skip);
     wkModal(wt('whoRight'), b);
   });
+}
+
+/* the whole place list inside «مين على يمينك؟»: parking, gates, lifts and every shop by
+   floor, searchable, so nothing is only reachable from another sheet */
+function wkFloorLabel(f){
+  if(f==='-1') return (lang==='ar'?'باركينج B1':'Parking B1');
+  if(f==='-2') return (lang==='ar'?'باركينج B2':'Parking B2');
+  if(f==='-3') return (lang==='ar'?'باركينج B3':'Parking B3');
+  if(f==='-4') return (lang==='ar'?'باركينج B4':'Parking B4');
+  if(f==='-5') return (lang==='ar'?'باركينج B5':'Parking B5');
+  if(f==='G') return (lang==='ar'?'الدور الأرضي':'Ground floor');
+  if(f==='M') return (lang==='ar'?'الميزانين':'Mezzanine');
+  return (lang==='ar'?'الدور ':'Floor ')+f;
+}
+function wkPlaceEntries(){
+  var ar=(lang==='ar'), out=[];
+  NAVD.land.forEach(function(l){
+    var g=/^Gate/.test(l.k)?(ar?'بوابات':'Gates'):(/^Elevator/.test(l.k)?(ar?'أسانسير':'Lifts'):(ar?'أماكن':'Places'));
+    out.push({group:g,name:l.k,ar:l.ar,p:l.p,land:true});
+  });
+  ORDER.forEach(function(f){
+    var rows=[];
+    STORES.forEach(function(st,si){
+      var ui=-1;
+      st.u.forEach(function(u,i){ if(u.f===f && ui<0) ui=i });
+      if(ui<0) return;
+      rows.push({group:wkFloorLabel(f),name:st.n,si:si,ui:ui});
+    });
+    rows.sort(function(a,b){ return String(STORES[a.si].n).localeCompare(String(STORES[b.si].n),'ar') });
+    if(!rows.length && /^-/.test(f)) rows.push({group:wkFloorLabel(f),name:wkFloorLabel(f),park:f,land:true,raw:true});
+    out=out.concat(rows);
+  });
+  return out;
+}
+function wkRightPick(v, PA, tgt){
+  if(tgt && tgt.si!==undefined && tgt.si!==null){ wkFinishLoc(v, PA, tgt.si, 'right'); return }
+  var facing=null, u=wkTangentAt(PA);
+  if(u && tgt && tgt.p){
+    var cr=u[0]*(tgt.p[1]-PA[1])-u[1]*(tgt.p[0]-PA[0]);
+    if(Math.abs(cr)>0.12) facing=wkBearing([0,0], cr>0?u:[-u[0],-u[1]]);
+  }
+  var nm=(lang==='ar'?'عند '+dsp(v.name):'at '+v.name);
+  wkSetLoc(PA, facing, nm);
+  if(tgt && tgt.park){
+    wkNote(wt('locSet')+' · '+dsp(tgt.name));
+    try{ setFloor(tgt.park) }catch(e){}
+    wkAfterLoc(); return;
+  }
+  wkNote(wt('locSet')+' · '+dsp(tgt.name)+' '+wt('onRight'));
+  wkAfterLoc();
+}
+function wkRightFull(b, v, PA){
+  var ar=(lang==='ar');
+  var wrap=document.createElement('div'); wrap.className='wk-fullwrap';
+  var t=document.createElement('div'); t.className='wk-group';
+  t.textContent=ar?'كل الأماكن':'All places';
+  var inp=document.createElement('input'); inp.className='wk-in'; inp.type='search';
+  inp.placeholder=ar?'دوّر على مكان أو محل':'Search a place or a shop';
+  var box=document.createElement('div'); box.className='wk-full';
+  wrap.appendChild(t); wrap.appendChild(inp); wrap.appendChild(box); b.appendChild(wrap);
+  var entries=wkPlaceEntries(), S=wkS();
+  function render(txt){
+    box.innerHTML='';
+    var q=norm(txt||''), last=null, shown=0;
+    for(var i=0;i<entries.length;i++){
+      var e=entries[i];
+      if(q){
+        var latin=/[a-z]/.test(q);
+        var hit=(norm(e.name).indexOf(q)>=0) || (norm(arName(e.name)).indexOf(q)>=0) ||
+                (e.ar && norm(e.ar).indexOf(q)>=0) || (e.group && norm(e.group).indexOf(q)>=0) ||
+                (latin && hitName(e.name,q));
+        if(!hit) continue;
+      }
+      if(e.group!==last){
+        var h=document.createElement('div'); h.className='wk-group wk-g2'; h.textContent=e.group;
+        box.appendChild(h); last=e.group;
+      }
+      var bt=document.createElement('button'); bt.className='wk-item';
+      var sub='';
+      if(e.si!==undefined && NAVD.dest[String(e.si)] && NAVD.dest[String(e.si)].c && PA){
+        sub=Math.round(Math.hypot(NAVD.dest[String(e.si)].c[0]-PA[0],NAVD.dest[String(e.si)].c[1]-PA[1])*S)+' '+wt('m');
+      }
+      var lbl=e.ar?(lang==='ar'?e.ar:e.name):(e.raw?e.name:dsp(e.name));
+      bt.innerHTML='<span class="ic">'+(e.si!==undefined?'&#9632;':'&#9679;')+'</span><span dir="auto">'+lbl+'</span>'+(sub?'<span class="fl">'+sub+'</span>':'');
+      (function(e){ bt.onclick=function(){ wkModalClose(); wkRightPick(v, PA, e) } })(e);
+      box.appendChild(bt); shown++;
+    }
+    if(!shown){ var e2=document.createElement('div'); e2.className='wk-note'; e2.textContent=ar?'مفيش نتايج':'No matches'; box.appendChild(e2) }
+  }
+  inp.addEventListener('input',function(){ render(inp.value) });
+  render('');
 }
 
 /* ---------- compass ---------- */
@@ -2768,7 +2886,7 @@ function vMountHeader(){
 }
 /* ---------- categories & nearest ---------- */
 var CATS=[
- {id:'near', ar:'الأقرب ليّا', en:'Nearest to me'},
+
  {id:'atm', ar:'صرافات', en:'ATMs'},
  {id:'food', ar:'أكل وشرب', en:'Food & drink', kw:['cafe','caff','coffee','espresso','starbucks','dunkin','donut','pizza','burger','kfc','mcdonald','hardee','subway','sushi','restaurant','grill','kitchen','bakery','patisserie','sweet','juice','smoothie','crepe','waffle','shawarma','koshary','feteer','kebab','chicken','gelato','ice cream','baskin','chocolate','boba','مطعم','كافيه','قهوة','حلويات','عصير','فطير','مشويات','فراخ','شاورما']},
  {id:'mobile', ar:'موبايلات', en:'Phones & tech', kw:['mobile','phone','samsung','huawei','xiaomi','oppo','vivo','realme','nokia','lenovo','laptop','computer','electronic','electronics','sony','canon','nikon','jbl','anker','istore','smart','tech','radio','btc','b.tech','موبايل','إلكترون','الكترون']},
@@ -2843,6 +2961,13 @@ function renderCats(){
 }
 function renderStoreList(list, countText){
   results.innerHTML='';
+  var hd=document.createElement('div'); hd.className='nearhead';
+  hd.innerHTML='<span class="nh">'+(lang==='ar'?'الأقرب ليّا':'Nearest to me')+'</span>'+
+    '<span class="nhp" id="nearHeadPlace">'+(function(){ var a=nearAnchor(); return a?('· '+(lang==='ar'?'من ':'from ')+dsp(a.n)):'' })()+'</span>'+
+    (nearAnchor()?'<button class="nhc" id="nearHeadChg">'+(lang==='ar'?'غيّر':'Change')+'</button>':'');
+  results.appendChild(hd);
+  var chg=hd.querySelector('#nearHeadChg');
+  if(chg) chg.onclick=function(){ wkPickStore(function(v){ nearRef={p:v.p,n:v.name}; showNearest(); }) };
   var c=document.createElement('div'); c.className='rcount'; c.textContent=countText;
   results.appendChild(c);
   if(!list.length){ results.classList.add('on'); return }
