@@ -167,7 +167,7 @@ body.walkOpen #mapwrap{margin-bottom:calc(var(--walkh,30vh) + 6px)}
 
 /* running route */
 #wkRun{display:flex;flex-direction:column;min-height:0}
-.wk-top{display:flex;gap:12px;align-items:center;margin-top:6px}
+.wk-top{display:flex;gap:12px;align-items:center;margin-top:6px;padding-bottom:14px}
 .wk-arrowbox{width:56px;height:56px;flex:0 0 auto;border-radius:50%;background:#eef5fa;
   display:flex;align-items:center;justify-content:center;position:relative}
 .wk-arrowbox svg{width:40px;height:40px;transition:transform .18s ease-out}
@@ -385,8 +385,8 @@ body.walkRun main{background:linear-gradient(180deg,#fdf3dc 0%,#f8ecd2 100%)}
   </div>
 
   <div id="wkSetup">
-    <div class="wk-row"><label>من</label><button class="wk-pick empty" id="wkFrom">اختار نقطة البداية</button></div>
-    <div class="wk-row"><label>إلى</label><button class="wk-pick empty" id="wkTo">اختار المحل</button></div>
+    <div class="wk-row"><label id="wkFromLbl">من</label><button class="wk-pick empty" id="wkFrom">اختار نقطة البداية</button></div>
+    <div class="wk-row"><label id="wkToLbl">إلى</label><button class="wk-pick empty" id="wkTo">اختار المحل</button></div>
     <button class="wk-go" id="wkGo" disabled>ابدأ المسار</button>
     <button class="wk-pick" id="wkLoc" style="margin-top:10px;text-align:center">موقعى &#8212; حدد مكانك بالظبط</button>
     <button class="wk-demo" id="wkDemo">جرّب: بوابة ٦ &#8594; Etam</button>
@@ -917,6 +917,9 @@ function applyLang(){
   $('#langBtn').textContent=(lang==='ar')?'EN':'ع';
   $('#installBtn').textContent=T[lang].install;
   var wb=$('#walkBtn'); if(wb) wb.textContent=(lang==='ar')?'مشي':'Walk'; if(typeof wkLabels==='function') wkLabels();
+  if(typeof WKR!=='undefined' && WKR && typeof wkRender==='function'){
+    try{ wkRender(); if($('#wkArrive') && !$('#wkArrive').hidden) wkArriveShow(); }catch(e){}
+  }
   renderChips();
   if(sel) showSheet(sel.si,sel.ui);
   if(results.classList.contains('on')) renderResults(search(q.value));
@@ -1007,6 +1010,14 @@ var WT={
    noIdea:'Not sure / none', locSet:'Location set', facingSet:'facing'}
 };
 function wt(k){ return (WT[lang]&&WT[lang][k])||WT.ar[k] }
+function wkName(n){
+  if(!n) return n;
+  for(var i=0;i<NAVD.land.length;i++){
+    var l=NAVD.land[i];
+    if(n===l.k||n===l.ar) return (lang==='ar')?l.ar:l.k;
+  }
+  return n;
+}
 function wkLabels(){
   var L={ar:{step:'+ خطوة',minus:'- ٥',here:'أنا هنا',done:'خلصت',back:'رجّع ٥ خطوات',warn:'شكلك فوّتت الممر'},
          en:{step:'+ step',minus:'- 5',here:'I am here',done:'Done',back:'back 5 steps',warn:'You may have missed the turn'}}[lang];
@@ -1014,7 +1025,14 @@ function wkLabels(){
   set('#wkStep',L.step); set('#wkMinus',L.minus); set('#wkHere',L.here); set('#wkDone',L.done);
   set('#wkWarnBack',L.back); set('#wkWarnHere',L.here);
   var w=$('#wkWarn'); if(w&&w.firstChild) w.firstChild.textContent=L.warn;
-  set('#wkGo',wt('go')); set('#wkDemo',wt('demo')); set('#wkTitle',wt('title'));
+  set('#wkGo',wt('go')); set('#wkDemo',wt('demo'));
+  set('#wkFromLbl',wt('from')); set('#wkToLbl',wt('to')); set('#wkLoc',wt('myLoc'));
+  set('#wkArrYes',wt('arrYes')); set('#wkArrNo',wt('arrNo'));
+  if(typeof WKR!=='undefined' && WKR && typeof wkFrom!=='undefined' && wkFrom && typeof wkTo!=='undefined' && wkTo){
+    set('#wkTitle',wkName(wkFrom.name)+' ← '+wkName(wkTo.name));
+  } else {
+    set('#wkTitle',wt('title'));
+  }
   var f=$('#wkFrom'), t=$('#wkTo');
   if(f&&f.classList.contains('empty')) f.textContent=wt('pickFrom');
   if(t&&t.classList.contains('empty')) t.textContent=wt('pickTo');
@@ -1532,13 +1550,13 @@ function wkText(s){
     var t=(s.turn===null)?'Walk':'';
     if(s.turn!==null){
       var tw=Math.abs(s.turn)>=135?'Turn around':(Math.abs(s.turn)<40?'Continue':(s.turn>0?'Turn right':'Turn left'));
-      t=tw+(s.at?(' at '+s.at):'');
+      t=tw+(s.at?(' at '+wkName(s.at)):'');
     } else t='Walk';
     return t+', '+m+' m ('+n+' steps)';
   }
   if(s.turn===null) return 'امشي '+m+' متر ('+n+' خطوة)';
   var w=wkTurnWord(s.turn);
-  return w+(s.at?(' عند '+s.at):'')+' وامشي '+m+' متر ('+n+' خطوة)';
+  return w+(s.at?(' عند '+wkName(s.at)):'')+' وامشي '+m+' متر ('+n+' خطوة)';
 }
 
 /* ---------- drawing ---------- */
@@ -1850,6 +1868,7 @@ function wkNote(txt){
 }
 function wkRender(){
   if(!WKR) return;
+  WKR.steps.forEach(function(st){ st.text=wkText(st) });
   var s=WKR.steps[WKR.i];
   $('#wkTurn').textContent=s.text;
   var sub=(lang==='ar')
@@ -1960,7 +1979,7 @@ function wkStart(){
   document.body.classList.add('walkRun');
   $('#walk').classList.remove('expanded');
   wkFitPanel();
-  $('#wkTitle').textContent=wkFrom.name+' ← '+wkTo.name;
+  $('#wkTitle').textContent=wkName(wkFrom.name)+' ← '+wkName(wkTo.name);
   wkDraw(); wkRender();
   var xs=r.pts.map(function(p){return p[0]}), ys=r.pts.map(function(p){return p[1]});
   wkZoomRoute();
@@ -2013,7 +2032,7 @@ function wkReplan(from){
   var r=wkBuild(from,to);
   if(!r) return;
   WKR=r; wkFrom=from;
-  $('#wkTitle').textContent=from.name+' ← '+to.name;
+  $('#wkTitle').textContent=wkName(from.name)+' ← '+wkName(to.name);
   wkDraw(); wkRender(); wkZoomRoute();
 }
 $('#wkDone').onclick=function(){
@@ -2077,7 +2096,7 @@ function wkUnitId(){
 function wkArriveShow(){
   if(!wkTo) return;
   var el=$('#wkArrive'); if(!el) return;
-  $('#wkArriveQ').textContent=wt('arrTitle')+' '+wkTo.name+'؟';
+  $('#wkArriveQ').textContent=wt('arrTitle')+' '+wkTo.name+(lang==='ar'?'؟':'?');
   el.hidden=false;
 }
 function wkArriveHide(){ var el=$('#wkArrive'); if(el) el.hidden=true }
