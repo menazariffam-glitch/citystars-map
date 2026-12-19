@@ -1714,9 +1714,11 @@ function wkText(s){
 /* ---------- drawing ---------- */
 
 var NS='http://www.w3.org/2000/svg';
-function wkWalker(g,x,y,s,face){
+function wkWalker(g,x,y,s,face,rot){
   var W=document.createElementNS(NS,'g');
-  W.setAttribute('transform','translate('+x+','+y+') scale('+(face*s)+','+s+')');
+  var tr='translate('+x+','+y+') scale('+(face*s)+','+s+')';
+  if(rot!==null && rot!==undefined) tr+=' rotate('+rot.toFixed(1)+')';
+  W.setAttribute('transform',tr);
   W.innerHTML=''+
    '<ellipse cx="0" cy="0" rx="10.5" ry="3.2" fill="rgba(9,52,72,.18)"/>'+
    '<path d="M-0.6,-17 L-2.8,-8.8 L-4.6,-3.0" stroke="#37424f" stroke-width="4.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'+
@@ -1813,7 +1815,8 @@ function wkDraw(){
   var ux=wp[0]-wq[0], uy=wp[1]-wq[1], ul=Math.hypot(ux,uy);
   if(ul<0.001){ ux=(pts[1]?pts[1][0]-pts[0][0]:1); uy=(pts[1]?pts[1][1]-pts[0][1]:0); ul=Math.hypot(ux,uy)||1 }
   ux/=ul; uy/=ul;
-  wkWalker(g,wp[0],wp[1],(vb.w||800)*0.105/40,(ux<-0.02?-1:1));
+  var hdgW=wkFacing();
+  wkWalker(g,wp[0],wp[1],(vb.w||800)*0.105/40, hdgW===null?(ux<-0.02?-1:1):1, hdgW===null?null:((hdgW%360)+360)%360);
 
   /* destination pin */
   var dp=pts[pts.length-1];
@@ -1974,7 +1977,7 @@ function wkLocFlow(){
 
 /* ---------- compass ---------- */
 var wkAbs=null, wkCal=0, wkF0=null;
-var wkHeadAt=0, wkHeadSm=null;
+var wkHeadAt=0, wkHeadSm=null, wkLastDraw=0;
 function wkOnOrient(e){
   var h=null;
   if(typeof e.webkitCompassHeading==='number' && !isNaN(e.webkitCompassHeading)) h=((e.webkitCompassHeading%360)+360)%360;
@@ -1988,6 +1991,7 @@ function wkOnOrient(e){
   }
   wkAbs=wkHeadSm; wkHeadAt=Date.now(); wkHead=wkHeadSm;
   wkArrow();
+  if(Date.now()-(wkLastDraw||0)>250){ wkLastDraw=Date.now(); try{ wkDraw() }catch(e){} }
   try{ wkWrongCheck() }catch(e){}
 }
 function wkHeadLive(){ return wkAbs!==null && (Date.now()-wkHeadAt)<6000 }
@@ -2065,11 +2069,32 @@ function wkOnMotion(e){
     }
   }
 }
+var wkStepSensor=null, wkStepBase=null, wkStepPath=null;
+function wkStepSensorStart(){
+  if(wkStepSensor) return true;
+  if(typeof window.StepCounter!=='function') return false;
+  try{
+    wkStepSensor=new window.StepCounter({frequency:5});
+    wkStepSensor.addEventListener('reading',function(){
+      if(!WKR) return;
+      var n=wkStepSensor.steps;
+      if(wkStepBase===null){ wkStepBase=n; return }
+      var d=n-wkStepBase;
+      if(d>0){ wkStepBase=n; wkCount(d) }
+    });
+    wkStepSensor.addEventListener('error',function(){ wkStepSensor=null; wkStepPath='accel'; });
+    wkStepSensor.start();
+    wkStepPath='sensor';
+    return true;
+  }catch(e){ wkStepSensor=null; return false }
+}
 function wkAutoSteps(on){
   if(on){
     WK.auto=true; wkSave();
-    if(!wkMotionOn){
-      wkMotionOn=true;
+    var viaSensor=false;
+    try{ viaSensor=wkStepSensorStart() }catch(e){ viaSensor=false }
+    if(!viaSensor && !wkMotionOn){
+      wkMotionOn=true; wkStepPath='accel';
       if(window.DeviceMotionEvent && DeviceMotionEvent.requestPermission){
         try{ DeviceMotionEvent.requestPermission().then(function(r){ if(r!=='granted') wkNote(lang==='ar'?'الصلاحية مرفوضة — استخدم «خطوة +»':'Permission refused — use + step') }).catch(function(){}) }catch(e){}
       }
@@ -2079,7 +2104,14 @@ function wkAutoSteps(on){
   } else {
     WK.auto=false; wkSave(); wkMotionOn=false; wkStepUp=false;
     window.removeEventListener('devicemotion',wkOnMotion);
+    try{ if(wkStepSensor){ wkStepSensor.stop(); wkStepSensor=null } }catch(e){}
+    wkStepPath=null;
   }
+}
+function wkStepPathLabel(){
+  if(wkStepPath==='sensor') return (lang==='ar'?'عدّاد الخطوات في الموبايل':'the phone step counter');
+  if(wkStepPath==='accel') return (lang==='ar'?'حساس الحركة (اهتزاز)':'motion sensor (acceleration)');
+  return (lang==='ar'?'مش شغال':'off');
 }
 
 /* ---------- wrong way ---------- */
@@ -2221,7 +2253,7 @@ $('#wkGo').onclick=wkStart;
 $('#wkLoc').onclick=function(){ wkLocFlow() };
 function wkStart(){
   if(!(wkFrom&&wkTo)) return;
-  try{ if(!WK.auto) wkAutoSteps(true); else wkCompassOn() }catch(e){}
+  try{ wkAutoSteps(true) }catch(e){}
   try{ wkWrongWatch(true) }catch(e){}
   var r=wkBuild(wkFrom,wkTo);
   if(!r){ wkNote(lang==='ar'?'مش لاقي مسار بين النقطتين':'No route found'); return }
@@ -2404,7 +2436,10 @@ $('#wkSet').onclick=function(){
   au.innerHTML='<label>'+wt('auto')+'</label>';
   var ab=document.createElement('button'); ab.className='wk-pick'; ab.id='wkAutoBtn';
   ab.textContent=WK.auto?(lang==='ar'?'شغال':'on'):(lang==='ar'?'مقفول':'off');
-  au.appendChild(ab); b.appendChild(au);
+  au.appendChild(ab);
+  var src=document.createElement('div'); src.className='wk-hint'; src.style.margin='6px 0 0';
+  src.textContent=(lang==='ar'?'المصدر: ':'Source: ')+wkStepPathLabel();
+  au.appendChild(src); b.appendChild(au);
 
   var al=document.createElement('div'); al.className='wk-fld';
   var alb=document.createElement('button'); alb.className='wk-pick'; alb.textContent=wt('align');
