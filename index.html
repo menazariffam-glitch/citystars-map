@@ -117,7 +117,8 @@ main{position:relative;flex:1 1 auto;min-height:0;overflow:hidden;
 .zoomctl{position:absolute;inset-inline-end:10px;bottom:14px;display:flex;flex-direction:column;gap:6px;z-index:20;
   transition:opacity .2s,transform .2s}
 header{transition:transform .34s cubic-bezier(.4,0,.2,1),opacity .26s ease}
-body.sheetOpen header{transform:translateY(-105%);opacity:0;pointer-events:none}
+body.sheetOpen header,body.sheetOpen .chips{transform:translateY(-105%);opacity:0;pointer-events:none}
+.chips{transition:transform .34s cubic-bezier(.4,0,.2,1),opacity .26s ease}
 body.sheetOpen .zoomctl{opacity:0;transform:translateY(8px);pointer-events:none}
 .zoomctl button{width:40px;height:40px;border-radius:12px;background:#fff;
   box-shadow:0 3px 10px rgba(11,22,32,.14);font-size:calc(19px * var(--wfs,1));font-weight:600;color:#31485c;
