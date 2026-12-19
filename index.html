@@ -1082,6 +1082,13 @@ function showSheet(si,ui){
   t1.textContent=floorTag(u.f);
   meta.appendChild(t1);
   if(u.i){ var t2=document.createElement('span'); t2.className='tag'; t2.textContent=T[lang].unit+' '+unitLabel(u.i); meta.appendChild(t2) }
+  var catId=(typeof CATOF!=='undefined')?CATOF[si]:null;
+  if(catId && catId!=='near' && typeof addCatLabel==='function'){
+    var cl=document.createElement('div');
+    cl.style.cssText='margin-top:6px;font-size:calc(12.5px * var(--wfs,1));color:var(--muted);font-weight:700';
+    cl.textContent=(lang==='ar'?'النشاط: ':'Category: ')+addCatLabel(catId);
+    meta.parentNode.insertBefore(cl, meta.nextSibling);
+  }
   var upInfo=placeInfo(u.i);
   if(upInfo && upInfo.verified!==true){
     var tu=document.createElement('span'); tu.className='tag up';
