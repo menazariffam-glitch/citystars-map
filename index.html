@@ -560,6 +560,61 @@ var svg=$('#map'), wrap=$('#mapwrap'), pill=$('#pill'), results=$('#results'), q
 var LANG_KEY='csm.lang', lang='ar';
 try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
+/* ---------- private stats screen (long-press the title, then the code) ---------- */
+var ADMIN_CODE='0000';   /* placeholder: replaced with the code the user picks */
+function statOpen(){
+  var b=document.createElement('div');
+  var gate=document.createElement('div'); gate.className='wk-note';
+  gate.textContent=(lang==='ar'?'ادخل الكود':'Enter the code'); b.appendChild(gate);
+  var inp=document.createElement('input'); inp.className='wk-in'; inp.type='password'; inp.dir='ltr';
+  inp.setAttribute('inputmode','numeric'); b.appendChild(inp);
+  var msg=document.createElement('div'); msg.className='add-msg'; b.appendChild(msg);
+  var go=document.createElement('button'); go.className='add-go'; go.textContent=(lang==='ar'?'دخول':'Enter');
+  go.onclick=function(){
+    if(String(inp.value||'').trim()!==ADMIN_CODE){ msg.className='add-msg bad'; msg.textContent=(lang==='ar'?'كود غلط':'Wrong code'); return }
+    wkModalClose(); statShow();
+  };
+  b.appendChild(go);
+  wkModal(lang==='ar'?'إحصائيات':'Stats',b,function(){ try{ inp.focus() }catch(e){} });
+}
+function statShow(){
+  var ar=lang==='ar';
+  var b=document.createElement('div');
+  var body=document.createElement('div'); body.className='wk-note';
+  body.textContent=ar?'بيتحمّل…':'Loading…'; b.appendChild(body);
+  wkModal(ar?'آخر ٧ أيام':'Last 7 days',b);
+  fetch(SYNC.url+'?t='+Date.now(),{cache:'no-store'}).then(function(r){ return r.json() }).then(function(j){
+    var st=j.stats||{};
+    var rows=[[ar?'فتح التطبيق':'Opens',st.opens7d],[ar?'بحث':'Searches',st.searches7d],
+              [ar?'مشي':'Walks',st.walks7d],[ar?'إضافة مكان':'Places added',st.adds7d],
+              [ar?'تصويت':'Votes',st.votes7d]];
+    body.innerHTML='';
+    rows.forEach(function(r){
+      var d=document.createElement('div');
+      d.style.cssText='display:flex;justify-content:space-between;gap:12px;padding:5px 0;font-weight:700';
+      var a1=document.createElement('span'); a1.textContent=r[0];
+      var a2=document.createElement('span'); a2.style.cssText='font-variant-numeric:tabular-nums'; a2.textContent=String(r[1]||0);
+      d.appendChild(a1); d.appendChild(a2); body.appendChild(d);
+    });
+    var sep=document.createElement('div'); sep.style.cssText='height:1px;background:#e6ddc9;margin:8px 0'; body.appendChild(sep);
+    var p=document.createElement('div'); p.style.cssText='display:flex;justify-content:space-between;font-weight:800';
+    p.textContent=(ar?'أماكن مضافة: ':'Places: ')+String((j.places||[]).length);
+    body.appendChild(p);
+    var t=document.createElement('div'); t.style.cssText='display:flex;justify-content:space-between;font-weight:800';
+    t.textContent=(ar?'حد التصويت: ':'Vote threshold: ')+String(j.threshold||'');
+    body.appendChild(t);
+  }).catch(function(){ body.textContent=ar?'مش عارف أجيب البيانات':'Could not load'; });
+}
+function statBind(){
+  var el=document.querySelector('.brand');
+  if(!el) return;
+  var tmr=null;
+  el.addEventListener('pointerdown',function(){ tmr=setTimeout(function(){ try{ statOpen() }catch(e){} },1100) });
+  ['pointerup','pointerleave','pointercancel','pointermove'].forEach(function(ev){
+    el.addEventListener(ev,function(){ if(tmr){ clearTimeout(tmr); tmr=null } });
+  });
+}
+setTimeout(statBind,900);
 var T={
   ar:{sub:'خريطة المول',search:'دوّر على محل أو براند…',res:function(n){return n+' محل'},
       none:'مفيش محل بالاسم ده',near:'قريب من',floor:'الدور',unit:'وحدة',
@@ -575,7 +630,9 @@ var FLAB={ar:{'-5':'بدروم 5','-4':'بدروم 4','-3':'بدروم 3','-2':'
 var FSHORT={'-5':'B5','-4':'B4','-3':'B3','-2':'B2','-1':'B1','0':'G','M':'M'};
 function fshort(k){return FSHORT[k]||k}
 function unitLabel(id){
-  var m=String(id).replace(/^[A-Z]{1,3}[\d.]*_store_/i,'');
+  var m=String(id).replace(/^[A-Z]{1,3}[\d.]*_store_/i,'')
+                   .replace(/^[A-Z]{1,3}[\d.]*_(atm|mosque|babycare|kiosk)_/i,'$1_');
+  m=m.replace(/^(mosque|babycare)_?/i,'');
   if(/^kiosk/i.test(m)) return 'Kiosk '+m.replace(/kiosk/i,'');
   if(/^atm/i.test(m)) return 'ATM '+m.replace(/^atm_?/i,'');
   if(/^gate/i.test(m)) return 'Gate '+m.replace(/^gate/i,'');
