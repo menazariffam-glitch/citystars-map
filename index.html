@@ -3795,6 +3795,9 @@ function wkCompassFix(){
     m.textContent=(ar?'ثبات البوصلة: ':'heading stability: ')+wkHeadStab(wkOriAbsCnt===0)+'%';
     b.appendChild(m);
   }
+  var offLine=document.createElement('div'); offLine.className='wk-hint'; offLine.style.marginTop='6px';
+  offLine.textContent=(ar?'تصحيح اتجاه الجهاز: ':'device heading offset: ')+mcOff()+'°';
+  b.appendChild(offLine);
   var srcLine=document.createElement('div'); srcLine.className='wk-hint'; srcLine.style.marginTop='6px';
   var srcTxt=(WKRAW.src==='abs')?(ar?'المصدر: مطلق (مرجوع للشمال)':'source: absolute (north-referenced)')
             :(WKRAW.src==='ios')?(ar?'المصدر: بوصلة آيفون':'source: iPhone compass')
@@ -3811,7 +3814,7 @@ function wkCompassFix(){
   raw.textContent=(ar?'قراءة الموبايل: α=':'Phone reading: alpha=')+r1(WKRAW.a)+
     (ar?' β=':' beta=')+r1(WKRAW.b)+(ar?' γ=':' gamma=')+r1(WKRAW.g)+
     (ar?' · الشاشة ':' · screen ')+r1(WKRAW.screen)+(ar?'°':'°')+
-    (ar?' · الاتجاه ':' · heading ')+(WKRAW.heading===null?'—':r1(WKRAW.heading)+'°'+((WKRAW.src==='abs'||WKRAW.src==='ios')?(' '+compassLetter(WKRAW.heading)):(ar?' (نسبي)':' (relative)')))+
+    (ar?' · الاتجاه ':' · heading ')+((function(){ var hh=mcHead(); if(hh===null) return (WKRAW.heading===null?'—':r1(WKRAW.heading)+'°'+((WKRAW.src==='abs'||WKRAW.src==='ios')?(' '+compassLetter(WKRAW.heading)):(ar?' (نسبي)':' (relative)'))); return r1(hh)+'° '+compassLetter(hh) })())+
     (WKRAW.axis?(ar?' · ('+ (WKRAW.axis==='top'?'من فوق':'من ضهر الموبايل') +')':' · ('+WKRAW.axis+')'):'');
   b.appendChild(raw);
   function addBtn(txt,fn){
@@ -4317,8 +4320,19 @@ function mcAutoFix(){
     wkAutoFixAt=Date.now(); wkHeadSm=null; wkHist=[];
   }
 }
+/* the phone's own compass offset lives here and nowhere else: a double-tap on the
+   compass button flips it by 180° and saves it for this device only */
+var MC_OFF_KEY='csm.hoff.v1', MC_OFF_DEF=180;
+function mcOff(){
+  try{ var v=localStorage.getItem(MC_OFF_KEY);
+    if(v===null||v==='') return MC_OFF_DEF;
+    var n=parseFloat(v);
+    return (n===0||n===180)?n:MC_OFF_DEF;
+  }catch(e){ return MC_OFF_DEF }
+}
+function mcOffSet(v){ try{ localStorage.setItem(MC_OFF_KEY,String(((v%360)+360)%360)) }catch(e){} }
 function mcHead(){
-  if(wkHeadLive()) return ((wkAbs%360)+360)%360;
+  if(wkHeadLive()) return (((wkAbs+mcOff())%360)+360)%360;
   return null;
 }
 function mcDraw(){
@@ -4342,7 +4356,20 @@ function mcDraw(){
     el.classList.add('off');
   }
 }
+var mcLastTap=0;
 function mcTap(){
+  var now=Date.now();
+  if(now-mcLastTap<400){
+    mcLastTap=0;
+    var nv=(mcOff()===0)?180:0;
+    mcOffSet(nv);
+    try{ mcDraw() }catch(e){}
+    try{ wkModalClose() }catch(e){}
+    try{ wkCompassFix() }catch(e){}
+    try{ wkNote((lang==='ar'?'تصحيح الاتجاه: ':'heading offset: ')+nv+'°') }catch(e){}
+    return;
+  }
+  mcLastTap=now;
   try{
     if(wkNeedPerm() && wkPermState!=='granted' && DeviceOrientationEvent && DeviceOrientationEvent.requestPermission){
       DeviceOrientationEvent.requestPermission().then(function(r){
