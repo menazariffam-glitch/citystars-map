@@ -1106,7 +1106,7 @@ var WT={
    alignHint:'اقف باصص في اتجاه المسار ودوس ظبّط البوصلة', auto:'عدّ الخطوات أوتوماتيك',
    fwd:'قدامك', turnR:'لف يمين', turnL:'لف شمال', arrived:'وصلت', startHere:'انت هنا',
    route:'المسار', of:'من', close:'قفل', cur:'خطوتك', to2:'رايح',
-   myLoc:'موقعى — حدد مكانك بالظبط', at:'انت واقف عند', youAt:'انت عند', hereTag:'انت هنا', yourSpot:'ده مكانك', whoRight:'مين على يمينك؟',
+   myLoc:'موقعى — حدد مكانك بالظبط', at:'انت واقف عند', youAt:'انت عند', hereTag:'انت هنا', yourSpot:'ده مكانك', whoRight:'مين على يمينك؟', onRight:'على يمينك', inFront:'واقف قصاده',
    arrYes:'أيوه، وصلت', arrNo:'لأ، مش هنا', arrThanks:'تمام، شكرًا', syncOff:'المزامنة مش متظبطة', syncSaved:'اتسجل', syncLeft:'باقي', syncApplied:'اتعدّل في الخريطة للكل', syncUrl:'رابط المزامنة', syncUrlHint:'الصقه من Apps Script (آخره /exec)', arrTitle:'انت عند',
    noIdea:'مش متأكد / مفيش', locSet:'موقعك اتحدد', facingSet:'ومبص ناحية'},
  en:{title:'Walking · Level 1', from:'From', to:'To', pickFrom:'Pick a starting point',
@@ -1120,7 +1120,7 @@ var WT={
    alignHint:'Face along the route, then tap align', auto:'Count steps automatically',
    fwd:'ahead', turnR:'turn right', turnL:'turn left', arrived:'Arrived', startHere:'you are here',
    route:'Route', of:'of', close:'Close', cur:'your step', to2:'to',
-   myLoc:'My location', at:'You are at', youAt:'You are at', hereTag:'you are here', yourSpot:'this is your spot', whoRight:'Which store is on your right?',
+   myLoc:'My location', at:'You are at', youAt:'You are at', hereTag:'you are here', yourSpot:'this is your spot', whoRight:'Which store is on your right?', onRight:'on your right', inFront:'you are facing it',
    arrYes:'Yes, arrived', arrNo:'No, not here', arrThanks:'Thanks', syncOff:'Sync not set up', syncSaved:'Saved', syncLeft:'left', syncApplied:'Updated for everyone', syncUrl:'Sync URL', syncUrlHint:'Paste from Apps Script (ends with /exec)', arrTitle:'You are at',
    noIdea:'Not sure / none', locSet:'Location set', facingSet:'facing'}
 };
@@ -1820,7 +1820,7 @@ function wkLocCandidates(PA, excludeSi, aCenter){
     if(Math.abs(along)>280) continue;
     if(Math.abs(perp)>210) continue;
     if(aCenter && aPerp!==0 && Math.sign(perp)===Math.sign(aPerp)) continue;
-    out.push({si:si,name:STORES[si].n,d:dist,along:along});
+    out.push({si:si,name:STORES[si].n,d:dist,along:along,kind:'right'});
   }
   out.sort(function(a,b){ return a.d-b.d });
   var S0=wkS(), near=[];
@@ -1846,8 +1846,33 @@ function wkZoomLoc(){
   animateTo({x:wkLoc.p[0]-w/2,y:wkLoc.p[1]-h/2,w:w,h:h},420);
   setTimeout(wkDraw,480);
 }
-function wkFinishLoc(v, PA, rightSi){
+function wkFinishLoc(v, PA, rightSi, kind){
   var facing=null;
+  if(kind==='self' && v.si!==undefined && NAVD.dest[String(v.si)]){
+    var B2=NAVD.dest[String(v.si)].c, u2=wkTangentAt(PA);
+    if(u2){
+      var cr2=u2[0]*(B2[1]-PA[1])-u2[1]*(B2[0]-PA[0]);
+      if(Math.abs(cr2)>0.12) facing=wkBearing([0,0], cr2>0?u2:[-u2[0],-u2[1]]);
+    }
+    var nm1=(lang==='ar'?'عند '+v.name:'at '+v.name);
+    wkSetLoc(PA, facing, nm1);
+    if(!wkTo){ wkPickDestAndGo(); return }
+    wkNote(wt('locSet')+' · '+v.name+' '+wt('onRight'));
+    return;
+  }
+  if(kind==='front' && v.si!==undefined){
+    var dd=NAVD.dest[String(v.si)];
+    if(dd && dd.c){
+      var fdp=wkDest(v.si, v.rect||dd.r);
+      if(fdp && fdp.p) PA=fdp.p;
+      facing=wkBearing(PA, dd.c);
+    }
+    var nm0=(lang==='ar'?'عند '+v.name:'at '+v.name);
+    wkSetLoc(PA, facing, nm0);
+    if(!wkTo){ wkPickDestAndGo(); return }
+    wkNote(wt('locSet')+' · '+wt('facingSet')+' '+v.name);
+    return;
+  }
   if(v.rect && v.si!==undefined){
     var lp=wkLocPoint(v.si, v.rect, rightSi);
     if(lp && lp.p) PA=lp.p;
@@ -1890,15 +1915,15 @@ function wkLocFlow(){
     var me=document.createElement('button'); me.className='wk-item wk-here';
     me.innerHTML='<span class="ic">&#9673;</span><span dir="auto">'+v.name+'</span><span class="fl">'+wt('hereTag')+'</span>';
     me.onclick=function(){
-      var f=me.querySelector('.fl'); if(!f) return;
-      f.textContent=wt('yourSpot');
-      setTimeout(function(){ f.textContent=wt('hereTag') },1600);
+      var f=me.querySelector('.fl');
+      if(f) f.textContent=wt('yourSpot');
+      setTimeout(function(){ wkModalClose(); wkFinishLoc(v, PA, v.si, 'self') },220);
     };
     b.appendChild(me);
     cands.forEach(function(c){
       var bt=document.createElement('button'); bt.className='wk-item';
       bt.innerHTML='<span class="ic">&#9654;</span><span dir="auto">'+c.name+'</span><span class="fl">'+Math.round(c.d*wkS())+' '+wt('m')+'</span>';
-      bt.onclick=function(){ wkModalClose(); wkFinishLoc(v, PA, c.si) };
+      bt.onclick=function(){ wkModalClose(); wkFinishLoc(v, PA, c.si, 'right') };
       b.appendChild(bt);
     });
     var skip=document.createElement('button'); skip.className='wk-item';
