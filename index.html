@@ -262,6 +262,9 @@ body.walkOpen #mapwrap{margin-bottom:calc(var(--walkh,30vh) + 6px)}
 .wk-sub{font-size:calc(12.5px * var(--wfs,1));color:var(--muted);margin-top:3px}
 .wk-prog{display:flex;align-items:center;gap:8px;margin-top:10px}
 .wk-prog span{font-size:calc(10.5px * var(--wfs,1));font-weight:700;color:var(--muted);white-space:nowrap}
+.hd-arrow{display:flex;align-items:center;gap:5px;min-width:0;margin:0 6px 0 2px}
+.hd-arrow svg{width:22px;height:22px;display:block;flex:0 0 auto;transition:transform .2s linear}
+.hd-arrow span{font-size:calc(11px * var(--wfs,1));font-weight:800;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wk-src{font-size:calc(10px * var(--wfs,1));font-weight:700;color:var(--muted);text-align:center;margin:2px 0 0}
 .wk-bar{flex:1;height:5px;border-radius:4px;background:#e8eff5;overflow:hidden}
 .wk-bar i{display:block;height:100%;width:0;background:var(--blue);transition:width .2s}
@@ -441,6 +444,10 @@ body.walkRun main{background:linear-gradient(180deg,#fdf3dc 0%,#f8ecd2 100%)}
     <button class="tbtn" id="walkBtn">مشي</button>
     <button class="tbtn" id="installBtn">ثبّت</button>
     <button class="tbtn" id="langBtn">EN</button>
+    <div class="hd-arrow" id="hdArrow" hidden>
+      <svg id="hdArrowSvg" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 5 L39 33 L24 26 L9 33 Z" fill="#0e78a8"/></svg>
+      <span id="hdArrowTxt"></span>
+    </div>
   </div>
   <div class="uno" id="uno">تطبيق غير رسمي · مش تابع لسيتي ستارز</div>
   <div class="search">
@@ -2883,18 +2890,29 @@ function wkFacing(){
   }
   return null;
 }
+/* the header carries the same turn arrow, live only while a walk is running */
+function wkHeadArrow(rot,txt){
+  var box=$('#hdArrow'), sv=$('#hdArrowSvg'), tx=$('#hdArrowTxt');
+  if(!box||!sv||!tx) return;
+  if(!WKR||txt===null){ box.hidden=true; tx.textContent=''; return }
+  box.hidden=false;
+  sv.style.transform='rotate('+rot.toFixed(1)+'deg)';
+  tx.textContent=txt;
+}
 function wkArrow(){
-  if(!WKR) return;
+  if(!WKR){ wkHeadArrow(0,null); return }
   var el=$('#wkArrow'), lbl=$('#wkArrowLbl');
   var s=WKR.steps[WKR.i], f=wkFacing(), rot=0;
   if(f!==null) rot=((s.bearing-f+540)%360)-180;
   el.style.transform='rotate('+rot.toFixed(1)+'deg)';
   var a=Math.abs(rot);
   if(f===null){ el.style.transform='rotate(0deg)';
-    lbl.textContent=(lang==='ar'?'مفيش بوصلة':'no compass'); return }
+    lbl.textContent=(lang==='ar'?'مفيش بوصلة':'no compass');
+    wkHeadArrow(0,null); return }
   if(a<18) lbl.textContent=wt('fwd');
   else if(a>150) lbl.textContent=(lang==='ar'?'لف ورا':'turn around');
   else lbl.textContent=(rot>0?wt('turnR'):wt('turnL'))+' '+Math.round(a)+'°';
+  wkHeadArrow(rot,lbl.textContent);
 }
 
 /* ---------- steps counting ---------- */
@@ -3233,6 +3251,7 @@ function wkOpen(){
   setTimeout(wkReflow,60);
 }
 function wkClose(){
+  try{ wkHeadArrow(0,null) }catch(e){}
   try{ wkBridgeStop() }catch(e){}
   try{ wkWrongWatch(false); wkWrongHide() }catch(e){}
   document.body.classList.remove('walkOpen');
