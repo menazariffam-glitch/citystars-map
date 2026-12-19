@@ -2885,6 +2885,50 @@ function wkArrow(){
 
 /* ---------- steps counting ---------- */
 var wkMotionOn=false, wkAccBase=null, wkStepUp=false, wkStepTimes=[], wkQuietSince=0;
+var wkCand=[], wkWalking=false, wkWalkPeak=0, wkGeoStill=false, wkGeoWatch=null, wkGeoFixes=[];
+/* a step only counts when the motion keeps a walking rhythm: three peaks in a row at
+   280-1000 ms apart, and no sudden change in cadence. A bump or a hand movement is not a step. */
+function wkPeak(now){
+  if(wkGeoStill && wkGeoFixes.length && (now-wkGeoFixes[wkGeoFixes.length-1].t)>45000) wkGeoStill=false;
+  if(wkGeoStill) return;
+  var dt=wkWalkPeak? (now-wkWalkPeak) : 0;
+  wkWalkPeak=now;
+  if(wkWalking){
+    if(dt>=280 && dt<=1000){ wkCount(1); return }
+    wkWalking=false; wkCand=[];
+  }
+  if(dt>=280 && dt<=1000) wkCand.push(dt); else wkCand=[];
+  if(wkCand.length>4) wkCand.shift();
+  if(wkCand.length>=3){
+    var a=wkCand.slice(-3), mn=1e9, mx=0, ok=true;
+    for(var i=0;i<3;i++){ var d=a[i]; if(d<280||d>1000){ ok=false; break } if(d<mn)mn=d; if(d>mx)mx=d }
+    if(ok && (mx-mn)<=250){ wkWalking=true; wkCount(3) }
+  }
+}
+function wkGeoDist(a,b){
+  var R=6371000, r=Math.PI/180;
+  var dLa=(b.la-a.la)*r, dLo=(b.lo-a.lo)*r;
+  var h=Math.sin(dLa/2)*Math.sin(dLa/2)+Math.cos(a.la*r)*Math.cos(b.la*r)*Math.sin(dLo/2)*Math.sin(dLo/2);
+  return 2*R*Math.asin(Math.min(1,Math.sqrt(h)));
+}
+function wkGeoInit(){
+  try{
+    if(wkGeoWatch!==null || !navigator.geolocation || !navigator.permissions) return;
+    navigator.permissions.query({name:'geolocation'}).then(function(p){
+      if(p.state!=='granted') return;            /* never ask for location from here */
+      wkGeoWatch=navigator.geolocation.watchPosition(function(pos){
+        var c=pos.coords;
+        if(!(c.accuracy<=25)) return;            /* a rough indoor fix proves nothing */
+        wkGeoFixes.push({t:Date.now(),la:c.latitude,lo:c.longitude});
+        while(wkGeoFixes.length>2) wkGeoFixes.shift();
+        if(wkGeoFixes.length===2){
+          var a=wkGeoFixes[0], b=wkGeoFixes[1];
+          if(b.t-a.t>=15000) wkGeoStill=(wkGeoDist(a,b)<4);
+        }
+      },function(){}, {enableHighAccuracy:true,maximumAge:5000,timeout:20000});
+    }).catch(function(){});
+  }catch(e){}
+}
 function wkOnMotion(e){
   if(!WKR) return;
   var lin=e.acceleration, g=e.accelerationIncludingGravity, v=null;
@@ -2898,7 +2942,7 @@ function wkOnMotion(e){
   }
   if(v===null) return;
   var now=Date.now();
-  var HI=2.6, LO=0.9, MINMS=380, QUIET=120;
+  var HI=3.0, LO=1.1, MINMS=280, QUIET=140;
   if(v>HI){
     if(!wkStepUp && (now-wkQuietSince)>=QUIET && now-wkLastStep>=MINMS) wkStepUp=true;
     wkQuietSince=0;
@@ -2907,12 +2951,9 @@ function wkOnMotion(e){
     if(wkStepUp){
       wkStepUp=false;
       var dt=now-wkLastStep;
-      if(dt<MINMS) return;                    // hand shake, not a step
-      while(wkStepTimes.length && now-wkStepTimes[0]>2000) wkStepTimes.shift();
-      if(wkStepTimes.length>=4) return;       // faster than walking, ignore
-      wkStepTimes.push(now);
+      if(dt<MINMS) return;                    // a bump, not a step
       wkLastStep=now;
-      wkCount(1);
+      wkPeak(now);
     }
   }
 }
@@ -2981,7 +3022,7 @@ function wkMotionStart(){
   window.addEventListener('devicemotion',wkOnMotion);
 }
 function wkMotionStop(){
-  wkMotionOn=false; wkStepUp=false; wkStepTimes=[];
+  wkMotionOn=false; wkStepUp=false; wkStepTimes=[]; wkCand=[]; wkWalking=false; wkWalkPeak=0;
   try{ window.removeEventListener('devicemotion',wkOnMotion) }catch(e){}
 }
 function wkAutoSteps(on){
@@ -2990,6 +3031,7 @@ function wkAutoSteps(on){
     var viaSensor=false;
     try{ viaSensor=wkStepSensorStart() }catch(e){ viaSensor=false }
     if(!viaSensor){ wkStepPath='accel'; wkMotionStart() }
+    try{ wkGeoInit() }catch(e){}
     wkCompassOn();
   } else {
     WK.auto=false; wkSave();
