@@ -3462,18 +3462,18 @@ var ADDT={
    send:'أرسل الإضافة', again:'حدّد مكانك تاني', sending:'بيتبعت…',
    okApplied:'تمت الإضافة — المكان بقى على الخريطة',
    savedNow:'اتسجل ✓', pending3:'هيظهر على الخريطة لما 3 ناس تانية تأكده',
-   okSaved:'اتسجل. باقي {n} تأكيد من ناس تانية عشان يظهر على الخريطة للكل',
-   one:'تأكيد واحد', fail:'مش عارف أوصل، جرّب تاني', offline:'المزامنة مش متظبطة — الإضافة مش هتوصل',
+   okSaved:'اتسجل. باقي {n} من ناس تانية عشان يظهر على الخريطة للكل',
+   one:'تأكيد واحد', need1:'تأكيد واحد', needN:'{n} تأكيد', fail:'مش عارف أوصل، جرّب تاني', offline:'المزامنة مش متظبطة — الإضافة مش هتوصل',
    noPos:'مفيش مكان متسجل', userPlace:'مضاف من مستخدم', nearQ:'المكان ده صح؟',
    nearYes:'أيوه', nearNo:'لأ', nearThanks:'تمام، شكرًا', nearVerified:'اتأكد المكان ✓',
    fix:'صحّح المكان', fixSub:'لو المكان متسجل في غلط أو اتنقل — اقف في مكانه الصح وحدده',
    fixNow:'مكانه الحالي', fixNew:'المكان الجديد', fixFrom:'على بعد', fixSend:'أرسل التصحيح',
-   fixSaved:'اتسجل التصحيح · باقي {n} تأكيد', fixDone:'اتحرك المكان على الخريطة',
+   fixSaved:'اتسجل التصحيح · باقي {n}', fixDone:'اتحرك المكان على الخريطة',
    fixNone:'المكان ده مش متسجل على الخريطة، مينفعش نصححه',
    rename:'صحّح الاسم', renameTitle:'اسم المكان الصح',
    renameSub:'اكتب الاسم الصح للمحل ده. لو ناس من أجهزة مختلفة كتبوا نفس الاسم، الاسم بيتغيّر للكل.',
    renamePh:'اكتب الاسم هنا', renameSend:'ابعت الاسم',
-   renameSaved:'اتسجل · باقي {n} تأكيد', renameDone:'اتغيّر الاسم للكل ✓',
+   renameSaved:'اتسجل · باقي {n}', renameDone:'اتغيّر الاسم للكل ✓',
    renameSame:'ده نفس الاسم الموجود', renameShort:'اكتب الاسم الأول'},
  en:{btn:'Add a place', pickCat:'Type of place', pickSub:'Subcategory', nameQ:'Place name',
    namePh:'Type the name exactly as it appears on the sign', next:'Next', back:'Back', other:'Other',
@@ -3485,18 +3485,18 @@ var ADDT={
    send:'Send the addition', again:'Set my spot again', sending:'Sending…',
    okApplied:'Added — the place is on the map now',
    savedNow:'Saved ✓', pending3:'It shows on the map once 3 other people confirm it',
-   okSaved:'Saved. {n} more confirmation(s) from other people and it shows on the map for everyone',
-   one:'one', fail:'Could not reach the server, try again', offline:'Sync is not set up — the addition will not be sent',
+   okSaved:'Saved. {n} from other people and it shows on the map for everyone',
+   one:'one', need1:'one more confirmation', needN:'{n} more confirmations', fail:'Could not reach the server, try again', offline:'Sync is not set up — the addition will not be sent',
    noPos:'no position recorded', userPlace:'added by a user', nearQ:'Is this place right?',
    nearYes:'Yes', nearNo:'No', nearThanks:'Thanks', nearVerified:'Place confirmed ✓',
    fix:'Correct the location', fixSub:'If it is in the wrong spot or moved — stand at the right spot and set it',
    fixNow:'current spot', fixNew:'new spot', fixFrom:'about', fixSend:'Send the correction',
-   fixSaved:'Correction saved · {n} more confirmation(s)', fixDone:'The place moved on the map',
+   fixSaved:'Correction saved · {n}', fixDone:'The place moved on the map',
    fixNone:'This place has no spot on the map, so it cannot be corrected',
    rename:'Fix the name', renameTitle:'The correct name',
    renameSub:'Type the correct name for this place. When people on different devices agree, the name changes for everyone.',
    renamePh:'Type the name here', renameSend:'Send the name',
-   renameSaved:'Saved · {n} more confirmation(s)', renameDone:'The name changed for everyone ✓',
+   renameSaved:'Saved · {n}', renameDone:'The name changed for everyone ✓',
    renameSame:'That is already the current name', renameShort:'Type the name first'}
 };
 function addT(k){ return ADDT[lang==='ar'?'ar':'en'][k] }
@@ -3663,7 +3663,7 @@ function addStepConfirm(){
       }
       if(res&&typeof res.need==='number'){
         msg.className='add-msg';
-        msg.textContent=addT('okSaved').replace('{n}', res.need===1?addT('one'):String(res.need));
+        msg.textContent=addT('okSaved').replace('{n}', res.need===1?addT('need1'):addT('needN').replace('{n}',String(res.need)));
         addConfirmViaGet(payload,msg);
         return;
       }
@@ -3883,7 +3883,7 @@ function moveCaptured(loc){
       if(res&&res.applied){ msg.className='add-msg'; msg.textContent=addT('fixDone'); return }
       var need=(res&&typeof res.need==='number')?res.need:5;
       msg.className='add-msg';
-      msg.textContent=addT('fixSaved').replace('{n}', need===1?addT('one'):String(need));
+      msg.textContent=addT('fixSaved').replace('{n}', need===1?addT('need1'):addT('needN').replace('{n}',String(need)));
     });
   };
   b.appendChild(send);
@@ -3927,7 +3927,7 @@ function renameStart(){
       var need=(res&&typeof res.need==='number')?res.need:null;
       if(need===null) need=Math.max(0,5-((res&&typeof res.count==='number')?res.count:1));
       msg.className='add-msg';
-      msg.textContent=addT('renameSaved').replace('{n}', need===1?addT('one'):String(need));
+      msg.textContent=addT('renameSaved').replace('{n}', need===1?addT('need1'):addT('needN').replace('{n}',String(need)));
     });
   };
   b.appendChild(send);
