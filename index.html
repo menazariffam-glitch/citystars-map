@@ -160,6 +160,14 @@ body.sheetOpen #sheet{transform:translateY(0)}
 .add-go:disabled{opacity:.6}
 .add-msg{text-align:center;font-size:calc(13px * var(--wfs,1));font-weight:700;color:#1d6b38;margin-top:10px;min-height:18px}
 .add-msg.bad{color:#9b2b2b}
+.fb.up{background:#fff3d6;color:#8a5a12;border:1px solid #f0dfb4}
+.tag.up{background:#fff3d6;color:#8a5a12}
+#wkNear{display:flex;align-items:center;gap:8px;padding:9px 11px;margin:8px 0;border-radius:11px;background:#fff7e3;border:1px solid #f0dfb4;font-size:calc(12.5px * var(--wfs,1));font-weight:700;color:#7a4d0a}
+#wkNear .nq{flex:1;min-width:0}
+#wkNear button{border:0;border-radius:9px;padding:7px 11px;font-weight:800;font-size:calc(12.5px * var(--wfs,1))}
+#wkNear .ny{background:#1d6b38;color:#fff}
+#wkNear .nn{background:#f3e3e3;color:#8a2b2b}
+#wkNear .nx{background:transparent;color:#8a5a12;font-size:calc(15px * var(--wfs,1))}
 .wk-cmt{border:1px solid var(--line);border-radius:11px;padding:9px 11px;margin:8px 0;background:#fbfdff}
 .wk-cmt-h{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:calc(12px * var(--wfs,1));color:var(--muted)}
 .wk-cmt-st{color:#d9a406;letter-spacing:2px;font-size:calc(13px * var(--wfs,1))}
@@ -984,6 +992,12 @@ function showSheet(si,ui){
   t1.textContent=floorTag(u.f);
   meta.appendChild(t1);
   if(u.i){ var t2=document.createElement('span'); t2.className='tag'; t2.textContent=T[lang].unit+' '+unitLabel(u.i); meta.appendChild(t2) }
+  var upInfo=placeInfo(u.i);
+  if(upInfo && upInfo.verified!==true){
+    var tu=document.createElement('span'); tu.className='tag up';
+    tu.textContent=addT('userPlace')+' · '+(upInfo.confirms||0)+'/5';
+    meta.appendChild(tu);
+  }
   if(fs.length>1){
     var lbl=document.createElement('span'); lbl.className='tag';
     lbl.style.background='none'; lbl.style.color='var(--muted)'; lbl.style.padding='4px 0';
@@ -1241,6 +1255,7 @@ function renderResults(list){
     var bd=document.createElement('div'); bd.className='badges';
     if(fs.length){ fs.forEach(function(k){ var s=document.createElement('span'); s.className='fb'; s.textContent=fshort(k); bd.appendChild(s) }) }
     else { var s2=document.createElement('span'); s2.className='fb na'; s2.textContent='—'; bd.appendChild(s2) }
+    if(userPlaceOf(st)){ var up=document.createElement('span'); up.className='fb up'; up.textContent=addT('userPlace'); bd.appendChild(up) }
     b.appendChild(bd);
     b.onclick=function(){
       results.classList.remove('on'); q.blur();
@@ -2607,6 +2622,7 @@ function wkCount(n){
     wkArriveShow();
   }
   wkRender();
+  try{ wkNearCheck() }catch(e){}
 }
 function wkGoTo(i,count){
   if(!WKR) return;
@@ -2752,6 +2768,80 @@ $('#wkDone').onclick=function(){
   else wkGoTo(WKR.i+1,0);
 };
 
+/* ---------- walking past a user-added place: «المكان ده صح؟» ---------- */
+var WK_NEAR_SEEN={};
+function wkDenyList(){
+  try{ return JSON.parse(localStorage.getItem('csm.deny.v1')||'{}') }catch(e){ return {} }
+}
+function wkDenyAdd(unit){
+  try{ var d=wkDenyList(); d[unit]=1; localStorage.setItem('csm.deny.v1',JSON.stringify(d)) }catch(e){}
+}
+function wkCurPos(){
+  if(!WKR||!WKR.steps||!WKR.steps[WKR.i]) return null;
+  var st=WKR.steps[WKR.i], pts=st.pts||[];
+  if(!pts.length) return null;
+  if(pts.length===1) return pts[0];
+  var frac=st.steps?Math.min(1,Math.max(0,WKR.count/st.steps)):0;
+  var total=0, segs=[], i;
+  for(i=0;i<pts.length-1;i++){ var d=Math.hypot(pts[i+1][0]-pts[i][0],pts[i+1][1]-pts[i][1]); segs.push(d); total+=d }
+  if(total<=0) return pts[0];
+  var target=total*frac, acc=0;
+  for(i=0;i<segs.length;i++){
+    if(acc+segs[i]>=target){
+      var t=segs[i]?((target-acc)/segs[i]):0;
+      return [pts[i][0]+(pts[i+1][0]-pts[i][0])*t, pts[i][1]+(pts[i+1][1]-pts[i][1])*t];
+    }
+    acc+=segs[i];
+  }
+  return pts[pts.length-1];
+}
+function wkNearCheck(){
+  if(!WKR) return;
+  var el=document.getElementById('wkNear');
+  if(el && !el.hidden) return;                 /* one prompt at a time */
+  var p=wkCurPos(); if(!p) return;
+  var th=4.5/wkS();                            /* 4.5 m in map units */
+  var deny=wkDenyList(), best=null, bd=1e9;
+  Object.keys(PLACE_BY_UNIT).forEach(function(u){
+    var pl=PLACE_BY_UNIT[u];
+    if(!pl||pl.x==null||pl.y==null) return;
+    if(pl.verified===true||pl.hidden===true) return;
+    if(String(pl.floor||'1')!==String(floor)) return;
+    if(WK_NEAR_SEEN[u]||deny[u]) return;
+    var d=Math.hypot(pl.x-p[0], pl.y-p[1]);
+    if(d<th && d<bd){ bd=d; best=pl }
+  });
+  if(best) wkNearPrompt(best);
+}
+function wkNearPrompt(pl){
+  var unit=placeUnitId(pl);
+  WK_NEAR_SEEN[unit]=1;
+  var old=document.getElementById('wkNear'); if(old) old.parentNode.removeChild(old);
+  var el=document.createElement('div'); el.id='wkNear';
+  var q=document.createElement('span'); q.className='nq'; q.dir='auto';
+  q.textContent=addT('nearQ')+' '+dsp(pl.name);
+  el.appendChild(q);
+  var y=document.createElement('button'); y.className='ny'; y.textContent=addT('nearYes');
+  var n=document.createElement('button'); n.className='nn'; n.textContent=addT('nearNo');
+  var x=document.createElement('button'); x.className='nx'; x.textContent='\u00d7';
+  function done(msg){ try{ el.parentNode.removeChild(el) }catch(e){}; if(msg) wkNote(msg) }
+  y.onclick=function(){
+    done(addT('nearThanks'));
+    syncSend('vote',{unit:unit,vote:'yes'},function(res){
+      if(res&&res.verified===true){ try{ delete PLACE_BY_UNIT[unit] }catch(e){}; wkNote(addT('nearVerified')) }
+    });
+  };
+  n.onclick=function(){
+    done(addT('nearThanks'));
+    wkDenyAdd(unit);
+    syncSend('vote',{unit:unit,vote:'no'},function(){});
+  };
+  x.onclick=function(){ done('') };
+  el.appendChild(y); el.appendChild(n); el.appendChild(x);
+  var host=document.getElementById('wkRun')||document.getElementById('walk');
+  if(host) host.insertBefore(el,host.firstChild.nextSibling||null);
+}
+
 /* ---------- community corrections (Google Sheet + Apps Script) ---------- */
 var MAP_API='https://script.google.com/macros/s/AKfycbzPpTTsLhLgrSMXOrDMREQUVlKF2iKYhlvLqwRA25ENMGGt5d9tlZACguJFe6znSMbC/exec';   // deployed Apps Script (map-sync.gs)
 var SYNC={url:'',dev:'',over:{},thr:2,avg:null,reviews:[]};
@@ -2814,7 +2904,7 @@ function syncSend(action,data,cb){
   cb=cb||function(){};
   if(!SYNC.url){ cb({offline:true}); return }
   var body={action:action,dev:SYNC.dev,floor:(data&&data.floor)||'1',unit:(data&&data.unit)||'',name:(data&&data.name)||'',old:(data&&data.old)||'',ts:Date.now()};
-  ['cat','sub','x','y','ref','stars','comment','key','value'].forEach(function(k){ if(data&&data[k]!==undefined&&data[k]!==null) body[k]=data[k] });
+  ['cat','sub','x','y','ref','stars','comment','key','value','vote'].forEach(function(k){ if(data&&data[k]!==undefined&&data[k]!==null) body[k]=data[k] });
   fetch(SYNC.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)})
     .then(function(r){ return r.json() }).then(function(j){ cb(j||{}) })
     .catch(function(){ cb({failed:true}) });
@@ -3161,6 +3251,7 @@ function renderStoreList(list, countText){
     if(fs.length) fs.forEach(function(k){ var sp=document.createElement('span'); sp.className='fb'; sp.textContent=fshort(k); bd.appendChild(sp) });
     else { var s2=document.createElement('span'); s2.className='fb na'; s2.textContent='—'; bd.appendChild(s2) }
     if(it.d!==undefined && it.d!==null){ var s3=document.createElement('span'); s3.className='fb'; s3.textContent=Math.round(it.d)+' '+(lang==='ar'?'م':'m'); bd.appendChild(s3) }
+    if(userPlaceOf(st)){ var up2=document.createElement('span'); up2.className='fb up'; up2.textContent=addT('userPlace'); bd.appendChild(up2) }
     b.appendChild(bd);
     b.onclick=function(){ results.classList.remove('on'); q.blur(); activeCat=null; renderCats(); select(it.si,it.ui) };
     results.appendChild(b);
@@ -3368,7 +3459,8 @@ var ADDT={
    savedNow:'اتسجل ✓', pending3:'هيظهر على الخريطة لما 3 ناس تانية تأكده',
    okSaved:'اتسجل. باقي {n} تأكيد من ناس تانية عشان يظهر على الخريطة للكل',
    one:'تأكيد واحد', fail:'مش عارف أوصل، جرّب تاني', offline:'المزامنة مش متظبطة — الإضافة مش هتوصل',
-   noPos:'مفيش مكان متسجل'},
+   noPos:'مفيش مكان متسجل', userPlace:'مضاف من مستخدم', nearQ:'المكان ده صح؟',
+   nearYes:'أيوه', nearNo:'لأ', nearThanks:'تمام، شكرًا', nearVerified:'اتأكد المكان ✓'},
  en:{btn:'Add a place', pickCat:'Type of place', pickSub:'Subcategory', nameQ:'Place name',
    namePh:'Type the name exactly as it appears on the sign', next:'Next', back:'Back', other:'Other',
    mustStand:'You must be standing at the new place while adding it',
@@ -3381,7 +3473,8 @@ var ADDT={
    savedNow:'Saved ✓', pending3:'It shows on the map once 3 other people confirm it',
    okSaved:'Saved. {n} more confirmation(s) from other people and it shows on the map for everyone',
    one:'one', fail:'Could not reach the server, try again', offline:'Sync is not set up — the addition will not be sent',
-   noPos:'no position recorded'}
+   noPos:'no position recorded', userPlace:'added by a user', nearQ:'Is this place right?',
+   nearYes:'Yes', nearNo:'No', nearThanks:'Thanks', nearVerified:'Place confirmed ✓'}
 };
 function addT(k){ return ADDT[lang==='ar'?'ar':'en'][k] }
 var ADD_SUB={
@@ -3582,12 +3675,42 @@ function placeUnitId(p){
   if(p.unit) return String(p.unit);
   return 'P_'+String(p.name||'').trim().replace(/\s+/g,'_').slice(0,40);
 }
+var PLACE_BY_UNIT={};
+function placeInfo(unit){ return unit?PLACE_BY_UNIT[unit]:null }
+function userPlaceOf(st){
+  if(!st||!st.u) return null;
+  for(var i=0;i<st.u.length;i++){
+    var p=PLACE_BY_UNIT[st.u[i].i];
+    if(p && p.verified!==true) return p;
+  }
+  return null;
+}
+function placesRemove(unit){
+  for(var i=0;i<STORES.length;i++){
+    var uu=STORES[i].u||[];
+    for(var k=0;k<uu.length;k++){
+      if(uu[k].i===unit){
+        STORES.splice(i,1);
+        try{ rebuildIndex() }catch(e){}
+        try{ catInit() }catch(e){}
+        try{ renderCats() }catch(e){}
+        try{ placesDraw() }catch(e){}
+        return true;
+      }
+    }
+  }
+  return false;
+}
 function placesApply(list){
   if(!list||!list.length) return 0;
-  var added=0;
+  var added=0, removed=0;
   list.forEach(function(p){
     if(!p||!p.name) return;
-    var unit=placeUnitId(p), f=String(p.floor||'1'), si=-1;
+    var unit=placeUnitId(p), f=String(p.floor||'1');
+    p.unit=unit; p.floor=f;
+    PLACE_BY_UNIT[unit]=p;
+    if(p.hidden===true){ if(placesRemove(unit)) removed++; return }
+    var si=-1;
     for(var i=0;i<STORES.length && si<0;i++){
       for(var k=0;k<STORES[i].u.length;k++){ if(STORES[i].u[k].i===unit){ si=i; break } }
     }
@@ -3603,7 +3726,7 @@ function placesApply(list){
     if(p.x!=null&&p.y!=null) NAVD.dest[String(si)]={c:[p.x,p.y],r:[p.x-7,p.y-7,14,14]};
     PLACES.push(p);
   });
-  if(added){
+  if(added||removed){
     try{ rebuildIndex() }catch(e){}
     try{ catInit() }catch(e){}
     try{ renderCats() }catch(e){}
@@ -3613,6 +3736,8 @@ function placesApply(list){
 }
 function addPlaceLocal(p){
   if(!p) return;
+  p.unit=placeUnitId(p); p.confirms=(p.confirms||1); p.denies=(p.denies||0); p.verified=(p.verified===true);
+  PLACE_BY_UNIT[p.unit]=p;
   var unit=placeUnitId(p), f=String(p.floor||'1');
   for(var i=0;i<STORES.length;i++){
     for(var k=0;k<STORES[i].u.length;k++){
@@ -3669,7 +3794,7 @@ var SETT={
    rate:'قيّم التطبيق', rateSub:'كام نجمة تستاهل؟', ratePh:'اكتب رأيك (اختياري)', rateSend:'ابعت التقييم',
    rateThanks:'شكرًا لتقييمك ✓', rateAvg:'متوسط التقييم: ', rateNoAvg:'لسه مفيش تقييمات',
    cmts:'التعليقات', cmtsTitle:'التعليقات', cmtsNone:'لسه مفيش تعليقات', cmtsAnon:'مجهول',
-   thr:'عدد التأكيدات المطلوبة', thrSub:'كام مستخدم مختلف لازم يأكدوا الإضافة قبل ما تظهر للكل', thrNow:'المطلوب دلوقتي: ',
+   thr:'عدد التأكيدات المطلوبة (للتصحيحات)', thrSub:'كام مستخدم مختلف لازم يأكدوا تصحيح اسم محل قبل ما يتطبق للكل', thrNow:'المطلوب دلوقتي: ',
    floor:'الدور الافتراضي', floorSub:'يفتح على الدور اللي اخترته آخر مرة في «انت فين؟»',
    sync:'رابط المزامنة', syncHint:'الصقه من Apps Script (آخره /exec)',
    close:'قفل', reset:'استعادة الافتراضي',
@@ -3683,7 +3808,7 @@ var SETT={
    rate:'Rate the app', rateSub:'How many stars?', ratePh:'Write a comment (optional)', rateSend:'Send rating',
    rateThanks:'Thanks for rating ✓', rateAvg:'Average rating: ', rateNoAvg:'no ratings yet',
    cmts:'Comments', cmtsTitle:'Comments', cmtsNone:'no comments yet', cmtsAnon:'anonymous',
-   thr:'Confirmations needed', thrSub:'How many different users must confirm before an addition goes live', thrNow:'Currently: ',
+   thr:'Confirmations needed (corrections)', thrSub:'How many different users must confirm a name correction before it applies for everyone', thrNow:'Currently: ',
    floor:'Default floor', floorSub:'Opens on the floor you last picked in «where are you?»',
    sync:'Sync URL', syncHint:'Paste from Apps Script (ends with /exec)',
    close:'Close', reset:'Reset to defaults',
