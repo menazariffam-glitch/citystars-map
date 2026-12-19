@@ -454,6 +454,7 @@ body.walkRun main{background:linear-gradient(180deg,#fdf3dc 0%,#f8ecd2 100%)}
   <div class="sh-info" id="shInfo"></div>
   <button class="sh-go" id="shGo">مشي لهنا</button>
   <button class="sh-fix" id="shFix">صحّح المكان</button>
+  <button class="sh-fix" id="shRename">صحّح الاسم</button>
 </section>
 
 <section id="walk" aria-live="polite">
@@ -1018,6 +1019,7 @@ $('#shClose').onclick=function(){ clearSel(true) };
 /* the guide flow: pick the shop, then it asks where you are, then you walk */
 function shGoText(){ var b=$('#shGo'); if(b) b.textContent=(lang==='ar'?'مشي لهنا':'Walk here') }
 $('#shFix').onclick=function(){ try{ moveStart() }catch(e){} };
+$('#shRename').onclick=function(){ try{ renameStart() }catch(e){} };
 $('#shGo').onclick=function(){
   if(!sel) return;
   var si=sel.si;
@@ -3467,7 +3469,12 @@ var ADDT={
    fix:'صحّح المكان', fixSub:'لو المكان متسجل في غلط أو اتنقل — اقف في مكانه الصح وحدده',
    fixNow:'مكانه الحالي', fixNew:'المكان الجديد', fixFrom:'على بعد', fixSend:'أرسل التصحيح',
    fixSaved:'اتسجل التصحيح · باقي {n} تأكيد', fixDone:'اتحرك المكان على الخريطة',
-   fixNone:'المكان ده مش متسجل على الخريطة، مينفعش نصححه'},
+   fixNone:'المكان ده مش متسجل على الخريطة، مينفعش نصححه',
+   rename:'صحّح الاسم', renameTitle:'اسم المكان الصح',
+   renameSub:'اكتب الاسم الصح للمحل ده. لو ناس من أجهزة مختلفة كتبوا نفس الاسم، الاسم بيتغيّر للكل.',
+   renamePh:'اكتب الاسم هنا', renameSend:'ابعت الاسم',
+   renameSaved:'اتسجل · باقي {n} تأكيد', renameDone:'اتغيّر الاسم للكل ✓',
+   renameSame:'ده نفس الاسم الموجود', renameShort:'اكتب الاسم الأول'},
  en:{btn:'Add a place', pickCat:'Type of place', pickSub:'Subcategory', nameQ:'Place name',
    namePh:'Type the name exactly as it appears on the sign', next:'Next', back:'Back', other:'Other',
    mustStand:'You must be standing at the new place while adding it',
@@ -3485,7 +3492,12 @@ var ADDT={
    fix:'Correct the location', fixSub:'If it is in the wrong spot or moved — stand at the right spot and set it',
    fixNow:'current spot', fixNew:'new spot', fixFrom:'about', fixSend:'Send the correction',
    fixSaved:'Correction saved · {n} more confirmation(s)', fixDone:'The place moved on the map',
-   fixNone:'This place has no spot on the map, so it cannot be corrected'}
+   fixNone:'This place has no spot on the map, so it cannot be corrected',
+   rename:'Fix the name', renameTitle:'The correct name',
+   renameSub:'Type the correct name for this place. When people on different devices agree, the name changes for everyone.',
+   renamePh:'Type the name here', renameSend:'Send the name',
+   renameSaved:'Saved · {n} more confirmation(s)', renameDone:'The name changed for everyone ✓',
+   renameSame:'That is already the current name', renameShort:'Type the name first'}
 };
 function addT(k){ return ADDT[lang==='ar'?'ar':'en'][k] }
 var ADD_SUB={
@@ -3879,6 +3891,50 @@ function moveCaptured(loc){
   b.appendChild(msg);
   wkModal(addT('fix'),b);
 }
+/* ---------- «صحّح الاسم»: fix the name of a place ---------- */
+function renameStart(){
+  if(!sel) return;
+  var si=sel.si, st=STORES[si];
+  var unit=storeUnitId(si);
+  if(!unit){ wkNote(addT('fixNone')); return }
+  var cur=st.n||'';
+  var b=document.createElement('div');
+  var nm=document.createElement('div'); nm.className='add-name'; nm.textContent=dsp(cur);
+  b.appendChild(nm);
+  var hint=document.createElement('div'); hint.className='wk-note'; hint.textContent=addT('renameSub');
+  b.appendChild(hint);
+  var inp=document.createElement('input'); inp.className='wk-in'; inp.dir='auto';
+  inp.placeholder=addT('renamePh'); inp.value=cur;
+  b.appendChild(inp);
+  var msg=document.createElement('div'); msg.className='add-msg';
+  var send=document.createElement('button'); send.className='add-go'; send.textContent=addT('renameSend');
+  send.onclick=function(){
+    var nv=String(inp.value||'').replace(/\s+/g,' ').trim();
+    if(nv.length<2){ msg.className='add-msg bad'; msg.textContent=addT('renameShort'); return }
+    if(nv===cur){ msg.className='add-msg bad'; msg.textContent=addT('renameSame'); return }
+    send.disabled=true; msg.className='add-msg'; msg.textContent=addT('sending');
+    var fl=(st.u&&st.u[0]&&st.u[0].f)?st.u[0].f:(floor||'1');
+    syncSend('report',{unit:unit,name:nv,floor:fl},function(res){
+      send.disabled=false;
+      if(res&&res.offline){ msg.className='add-msg bad'; msg.textContent=addT('offline'); return }
+      if(res&&(res.failed||res.ok===false)){ msg.className='add-msg bad'; msg.textContent=addT('fail'); return }
+      if(res&&res.applied){
+        msg.className='add-msg'; msg.textContent=addT('renameDone');
+        try{ syncInit() }catch(e){}
+        setTimeout(function(){ try{ var s2=sel; if(s2) select(s2.si,s2.ui) }catch(e){} },1200);
+        return;
+      }
+      var need=(res&&typeof res.need==='number')?res.need:null;
+      if(need===null) need=Math.max(0,5-((res&&typeof res.count==='number')?res.count:1));
+      msg.className='add-msg';
+      msg.textContent=addT('renameSaved').replace('{n}', need===1?addT('one'):String(need));
+    });
+  };
+  b.appendChild(send);
+  b.appendChild(msg);
+  wkModal(addT('renameTitle'),b,function(){ try{ inp.focus(); inp.select() }catch(e){} });
+}
+
 /* ---------- one settings list ---------- */
 var SETT={
  ar:{title:'الإعدادات', font:'حجم الخط', add:'إضافة معلومة', addSub:'ضيف مكان ناقص على الخريطة',
