@@ -642,7 +642,9 @@ function toClient(ux,uy){
   var r=p.matrixTransform(m);
   return {x:r.x,y:r.y};
 }
+var userMoved=false;
 function zoomAtPoint(cx,cy,factor){
+  userMoved=true;
   var u=toUser(cx,cy);
   var fx=(u.x-vb.x)/vb.w, fy=(u.y-vb.y)/vb.h;
   var nw=clamp(vb.w/factor, minW(), maxW());
@@ -767,7 +769,7 @@ function renderChips(){
     b.className='chip'+(f.k===floor?' on':'');
     b.textContent=fshort(f.k);
     b.title=floorTag(f.k);
-    b.onclick=function(){ clearSel(false); setFloor(f.k); animateTo(fitVb(),300); };
+    b.onclick=function(){ userMoved=false; clearSel(false); setFloor(f.k); animateTo(fitVb(),300); };
     box.appendChild(b);
   });
   var on=box.querySelector('.chip.on');
@@ -793,6 +795,7 @@ function setRotate(on){
   $('#rot').classList.toggle('on',on);
   layoutSvg();
   CB={};
+  userMoved=false;
   fitW=fitVb().w;
   if(sel && selBox){
     var b=selBox;
@@ -804,6 +807,7 @@ function setRotate(on){
 
 /* ---------- pointer ---------- */
 svg.addEventListener('pointerdown',function(e){
+  userMoved=true;
   stopAnim();
   try{ svg.setPointerCapture(e.pointerId) }catch(err){}
   ptrs[e.pointerId]={x:e.clientX,y:e.clientY};
@@ -1543,7 +1547,7 @@ $('#clr').onclick=function(){ q.value=''; $('#clr').classList.remove('on'); resu
 /* ---------- controls ---------- */
 $('#zin').onclick=function(){ var r=wrapRect(); zoomAtPoint(r.left+r.width/2, r.top+r.height/2, 1.9) };
 $('#zout').onclick=function(){ var r=wrapRect(); zoomAtPoint(r.left+r.width/2, r.top+r.height/2, 0.55) };
-$('#fit').onclick=function(){ clearSel(false); animateTo(fitVb(),380) };
+$('#fit').onclick=function(){ userMoved=false; clearSel(false); animateTo(fitVb(),380) };
 $('#rot').onclick=function(){ setRotate(!rotated) };
 
 /* ---------- lang ---------- */
@@ -4761,7 +4765,7 @@ window.addEventListener('resize',function(){
     layoutSvg();
     if(!FL[floor]) return;
     fitW=fitVb().w;
-    if(vb && vb.w>=fitW*0.96){ vb=fitVb(); applyVb() } else { clampPan(); applyVb() }
+    if(!userMoved && vb && vb.w>=fitW*0.96){ vb=fitVb(); applyVb() } else { clampPan(); applyVb() }
   },200);
 });
 try{ vMountHeader() }catch(e){}
