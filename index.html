@@ -49,6 +49,13 @@ header{position:relative;z-index:40;background:var(--card);border-bottom:1px sol
 .search .clr.on{display:flex}
 
 /* ---------- results ---------- */
+.cats{display:flex;gap:6px;overflow-x:auto;padding:9px 0 3px;max-width:640px;margin-inline:auto;scrollbar-width:none}
+.cats::-webkit-scrollbar{display:none}
+.cat{flex:0 0 auto;height:29px;padding:0 11px;border-radius:999px;font-size:12px;font-weight:700;
+  color:#6b5a3a;background:#fbf2df;border:1px solid #eddcb6;display:inline-flex;align-items:center;white-space:nowrap}
+.cat.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.cat:active{transform:scale(.97)}
+body.walkOpen .cats{display:none}
 #results{position:absolute;top:100%;left:0;right:0;background:var(--card);
   border-bottom:1px solid var(--line);box-shadow:0 14px 26px rgba(11,22,32,.13);
   max-height:min(56vh,460px);overflow:auto;-webkit-overflow-scrolling:touch;display:none;z-index:45}
@@ -352,6 +359,7 @@ body.walkRun main{background:linear-gradient(180deg,#fdf3dc 0%,#f8ecd2 100%)}
     <input id="q" type="search" inputmode="search" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
     <button class="clr" id="clr" aria-label="clear">&times;</button>
   </div>
+  <div class="cats" id="cats"></div>
   <div id="results"></div>
 </header>
 
@@ -861,7 +869,15 @@ function search(text){
     if(s) out.push([s,k]);
   }
   out.sort(function(a,b){ return b[0]-a[0] || STORES[a[1]].n.length-STORES[b[1]].n.length });
-  return out.slice(0,60).map(function(x){return x[1]});
+  var base=out.slice(0,60).map(function(x){return x[1]});
+  CATS.forEach(function(c){
+    if(c.id==='near') return;
+    var nm=norm((c.ar||'')+' '+(c.en||''));
+    if(nm.indexOf(nq)>-1){
+      STORES.forEach(function(st,si){ if(CATOF[si]===c.id && base.indexOf(si)<0) base.push(si) });
+    }
+  });
+  return base.slice(0,80);
 }
 function renderResults(list){
   results.innerHTML='';
@@ -893,6 +909,7 @@ function renderResults(list){
 var tmr=null;
 q.addEventListener('input',function(){
   $('#clr').classList.toggle('on',!!q.value);
+  if(activeCat){ activeCat=null; try{ renderCats() }catch(e){} }
   clearTimeout(tmr);
   tmr=setTimeout(function(){ renderResults(search(q.value)) },70);
 });
@@ -924,6 +941,7 @@ function applyLang(){
     try{ wkRender(); if($('#wkArrive') && !$('#wkArrive').hidden) wkArriveShow(); }catch(e){}
   }
   renderChips();
+  try{ renderCats() }catch(e){}
   if(sel) showSheet(sel.si,sel.ui);
   if(results.classList.contains('on')) renderResults(search(q.value));
 }
@@ -2358,6 +2376,132 @@ function vMountHeader(){
   box.appendChild(b);
   if(box.parentNode) box.parentNode.insertBefore(m,box.nextSibling);
 }
+/* ---------- categories & nearest ---------- */
+var CATS=[
+ {id:'near', ar:'الأقرب ليّا', en:'Nearest to me'},
+ {id:'atm', ar:'صرافات', en:'ATMs'},
+ {id:'food', ar:'أكل وشرب', en:'Food & drink', kw:['cafe','caff','coffee','espresso','starbucks','dunkin','donut','pizza','burger','kfc','mcdonald','hardee','subway','sushi','restaurant','grill','kitchen','bakery','patisserie','sweet','juice','smoothie','crepe','waffle','shawarma','koshary','feteer','kebab','chicken','gelato','ice cream','baskin','chocolate','boba','مطعم','كافيه','قهوة','حلويات','عصير','فطير','مشويات','فراخ','شاورما']},
+ {id:'mobile', ar:'موبايلات', en:'Phones & tech', kw:['mobile','phone','samsung','huawei','xiaomi','oppo','vivo','realme','nokia','lenovo','laptop','computer','electronic','electronics','sony','canon','nikon','jbl','anker','istore','smart','tech','radio','btc','b.tech','موبايل','إلكترون','الكترون']},
+ {id:'fashion', ar:'ملابس', en:'Clothing', kw:['zara','mango','bershka','stradivarius','massimo','celio','esprit','tommy','calvin','levi','lee','dockers','next','gap','benetton','marks','splash','max','r&b','rnb','cottons','moda','fashion','wear','boutique','abaya','kaftan','ملابس','أزياء','ازياء']},
+ {id:'shoes', ar:'أحذية وشنط', en:'Shoes & bags', kw:['shoe','shoes','adidas','nike','puma','reebok','skechers','crocs','ecco','clarks','aldo','charles','keith','bag','bags','handbag','luggage','samsonite','حذاء','شنط','أحذية']},
+ {id:'beauty', ar:'عطور وتجميل', en:'Beauty', kw:['perfume','perfumes','fragrance','fragrances','sephora','faces','body shop','mac','maybelline','loreal','clinique','estee','oriflame','avon','nails','salon','barber','spa','عطور','تجميل','صالون','حلاق']},
+ {id:'jewel', ar:'مجوهرات وساعات', en:'Jewellery', kw:['jewellery','jewelry','gold','diamond','watch','watches','swatch','fossil','casio','tiffany','damas','مجوهرات','ذهب','ساعات']},
+ {id:'pharmacy', ar:'صيدليات', en:'Pharmacies', kw:['pharmacy','pharmacies','19011','seif','roshdy','ezaby','صيدلية']},
+ {id:'market', ar:'سوبرماركت', en:'Supermarket', kw:['supermarket','grocery','spinneys','carrefour','seoudi','gourmet','hyper','market','بقالة','سوبر']},
+ {id:'bank', ar:'بنوك', en:'Banks', kw:['bank','بنك']},
+ {id:'kids', ar:'أطفال وألعاب', en:'Kids & toys', kw:['kids','baby','toys','toy','mothercare','hamleys','disney','أطفال','اطفال','ألعاب','العاب']},
+ {id:'sport', ar:'رياضة', en:'Sport', kw:['sport','sports','fitness','gym','decathlon','رياضة','جيم']},
+ {id:'home', ar:'منزل ومكتبة', en:'Home & books', kw:['home','furniture','ikea','bedding','mattress','books','book','stationery','library','diwan','alef','مكتبة','أثاث','اثاث','منزل']},
+ {id:'fun', ar:'سينما وترفيه', en:'Cinema & fun', kw:['cinema','cine','movie','movies','magic planet','sparky','game','ترفيه','سينما']},
+ {id:'optic', ar:'نظارات', en:'Optics', kw:['optic','optics','eyewear','sunglasses','نظار']},
+ {id:'telecom', ar:'اتصالات', en:'Telecom', kw:['vodafone','orange','etisalat','telecom','اتصالات']}
+];
+var CATOF={}, activeCat=null;
+function catHas(n,k){
+  if(/[A-Za-z]/.test(k)){
+    try{ return new RegExp('(^|[^a-z])'+k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'([^a-z]|$)').test(n) }catch(e){ return n.indexOf(k)>-1 }
+  }
+  return n.indexOf(k)>-1;
+}
+function catInit(){
+  CATOF={};
+  STORES.forEach(function(st,si){
+    var n=(st.n||'').toLowerCase(), i, j;
+    for(i=0;i<CATS.length;i++){
+      var c=CATS[i];
+      if(c.id==='near') continue;
+      if(c.id==='atm'){
+        var isAtm=/^\s*.?atm/.test(n);
+        if(!isAtm){ for(var u=0;u<st.u.length;u++){ if(String((st.u[u]&&st.u[u].i)||'').toLowerCase().indexOf('atm')>-1){ isAtm=true; break } } }
+        if(isAtm){ CATOF[si]='atm'; return }
+        continue;
+      }
+      for(j=0;j<c.kw.length;j++){ if(catHas(n,c.kw[j])){ CATOF[si]=c.id; return } }
+    }
+  });
+}
+function catName(c){ return (lang==='ar')?c.ar:c.en }
+function renderCats(){
+  var box=$('#cats'); if(!box) return;
+  box.innerHTML='';
+  CATS.forEach(function(c){
+    var b=document.createElement('button');
+    b.className='cat'+(activeCat===c.id?' on':'');
+    b.textContent=catName(c);
+    b.onclick=function(){ if(c.id==='near') showNearest(); else showCat(c.id) };
+    box.appendChild(b);
+  });
+}
+function renderStoreList(list, countText){
+  results.innerHTML='';
+  var c=document.createElement('div'); c.className='rcount'; c.textContent=countText;
+  results.appendChild(c);
+  if(!list.length){ results.classList.add('on'); return }
+  list.forEach(function(it){
+    var st=STORES[it.si];
+    var b=document.createElement('button'); b.className='ritem';
+    var nm=document.createElement('div'); nm.className='nm'; nm.dir='auto'; nm.textContent=st.n;
+    b.appendChild(nm);
+    var bd=document.createElement('div'); bd.className='badges';
+    var fs=storeFloors(st);
+    if(fs.length) fs.forEach(function(k){ var sp=document.createElement('span'); sp.className='fb'; sp.textContent=fshort(k); bd.appendChild(sp) });
+    else { var s2=document.createElement('span'); s2.className='fb na'; s2.textContent='—'; bd.appendChild(s2) }
+    if(it.d!==undefined && it.d!==null){ var s3=document.createElement('span'); s3.className='fb'; s3.textContent=Math.round(it.d)+' '+(lang==='ar'?'م':'m'); bd.appendChild(s3) }
+    b.appendChild(bd);
+    b.onclick=function(){ results.classList.remove('on'); q.blur(); activeCat=null; renderCats(); select(it.si,it.ui) };
+    results.appendChild(b);
+  });
+  results.classList.add('on');
+}
+function showCat(id){
+  activeCat=id; renderCats();
+  var c=CATS.filter(function(x){ return x.id===id })[0]; if(!c) return;
+  var list=[];
+  STORES.forEach(function(st,si){
+    if(CATOF[si]!==id) return;
+    var ui=0; st.u.forEach(function(u,i){ if(u.f && ui===0) ui=i });
+    var fs=storeFloors(st);
+    list.push({si:si,ui:ui,fl:fs[0]||null});
+  });
+  list.sort(function(a,b){
+    var fa=ORDER.indexOf(a.fl), fb=ORDER.indexOf(b.fl);
+    if(fa!==fb) return fa-fb;
+    return String(STORES[a.si].n).localeCompare(String(STORES[b.si].n),'ar');
+  });
+  renderStoreList(list, catName(c)+' · '+list.length+(lang==='ar'?' محل':' stores'));
+}
+function nearAnchor(){
+  try{ if(typeof wkLoc!=='undefined' && wkLoc && wkLoc.p) return {p:wkLoc.p, n:(wkLoc.name||wt('myLoc'))} }catch(e){}
+  try{ if(typeof wkFrom!=='undefined' && wkFrom && wkFrom.p) return {p:wkFrom.p, n:wkName(wkFrom.name)} }catch(e){}
+  if(sel && sel.si!==undefined && NAVD.dest[sel.si] && NAVD.dest[sel.si].c) return {p:NAVD.dest[sel.si].c, n:STORES[sel.si].n};
+  return null;
+}
+function showNearest(){
+  activeCat='near'; renderCats();
+  var a=nearAnchor();
+  if(!a){
+    renderStoreList([], lang==='ar'
+      ? 'حدّد مكانك الأول: من «مشي» ← «موقعى»، وبعدين ارجع هنا.'
+      : 'Set your spot first: Walk → My location, then come back.');
+    return;
+  }
+  var out=[], S=wkS();
+  Object.keys(NAVD.dest).forEach(function(k){
+    var d=NAVD.dest[k]; if(!d || !d.c) return;
+    var st=STORES[k]; if(!st) return;
+    if(/^(gate|elevator)/i.test(st.n||'')) return;
+    if(a.n && st.n===a.n) return;
+    var f1=false, ui=0;
+    st.u.forEach(function(u,i){ if(u.f==='1'){ f1=true; if(ui===0) ui=i } });
+    if(!f1) return;
+    out.push({si:+k, ui:ui, d:Math.hypot(d.c[0]-a.p[0], d.c[1]-a.p[1])*S});
+  });
+  out.sort(function(x,y){ return x.d-y.d });
+  out=out.slice(0,5);
+  renderStoreList(out, (lang==='ar'?'أقرب ٥ محلات من ':'Nearest 5 from ')+a.n);
+}
+catInit();
+
 /* ---------- boot ---------- */
 function boot(){
   applyLang();
