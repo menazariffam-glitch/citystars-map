@@ -2885,7 +2885,7 @@ function wkArrow(){
 
 /* ---------- steps counting ---------- */
 var wkMotionOn=false, wkAccBase=null, wkStepUp=false, wkStepTimes=[], wkQuietSince=0;
-var wkCand=[], wkWalking=false, wkWalkPeak=0, wkGeoMoving=false, wkGeoWatch=null, wkGeoFixes=[];
+var wkCand=[], wkWalking=false, wkWalkPeak=0, wkLastPeakAt=0, wkGeoMoving=false, wkGeoWatch=null, wkGeoFixes=[];
 /* A step counts only on a walking rhythm: several peaks in a row about 320-850 ms apart
    (roughly 1.2-3 steps a second) with a steady interval. A bump, or the phone moving in
    his hand, is not a step. This is the whole gate and it needs no GPS. */
@@ -2897,7 +2897,7 @@ function wkRhythm(n){
 }
 function wkPeak(now){
   var dt=wkWalkPeak? (now-wkWalkPeak) : 0;
-  wkWalkPeak=now;
+  wkWalkPeak=now; wkLastPeakAt=now;
   if(wkWalking){
     if(dt>=320 && dt<=850){ wkCount(1); return }
     wkWalking=false; wkCand=[];
@@ -3106,8 +3106,17 @@ function wkWrongCheck(){
   if(!WKR){ wkWrongHide(); return }
   var el=$('#wkWrong'); if(!el) return;
   if(wkWrongStep!==WKR.i){ wkWrongStep=WKR.i; wkWrongSince=0; }
-  var f=wkFacing();
-  if(f===null){ if(wkWrongOn) wkWrongHide(); return }
+  /* stay silent unless he really is there: a position he set, near the destination,
+     a live compass and a walking rhythm right now */
+  var here=wkLoc&&wkLoc.p, dest=WKR.to&&WKR.to.p;
+  var moving=wkWalking&&(Date.now()-wkLastPeakAt)<1600;
+  if(!here||!dest||!wkHeadLive()||!moving){
+    if(wkWrongOn||wkWrongSince) wkWrongHide(); return;
+  }
+  if(Math.hypot(here[0]-dest[0],here[1]-dest[1])*wkS()>60){
+    if(wkWrongOn||wkWrongSince) wkWrongHide(); return;
+  }
+  var f=((wkAbs%360)+360)%360;
   var s=WKR.steps[WKR.i];
   var d=Math.abs(((s.bearing-f+540)%360)-180);
   var now=Date.now();
@@ -3192,6 +3201,7 @@ function wkReflow(){
   fitW=fitVb().w; vb=fitVb(); applyVb();
 }
 function wkOpen(){
+  try{ clearSel(false) }catch(e){ document.body.classList.remove('sheetOpen') }
   document.body.classList.add('walkOpen');
   $('#walkBtn').classList.add('on');
   document.body.classList.remove('sheetOpen');
