@@ -2885,25 +2885,28 @@ function wkArrow(){
 
 /* ---------- steps counting ---------- */
 var wkMotionOn=false, wkAccBase=null, wkStepUp=false, wkStepTimes=[], wkQuietSince=0;
-var wkCand=[], wkWalking=false, wkWalkPeak=0, wkGeoStill=false, wkGeoWatch=null, wkGeoFixes=[];
-/* a step only counts when the motion keeps a walking rhythm: three peaks in a row at
-   280-1000 ms apart, and no sudden change in cadence. A bump or a hand movement is not a step. */
+var wkCand=[], wkWalking=false, wkWalkPeak=0, wkGeoMoving=false, wkGeoWatch=null, wkGeoFixes=[];
+/* A step counts only on a walking rhythm: several peaks in a row about 320-850 ms apart
+   (roughly 1.2-3 steps a second) with a steady interval. A bump, or the phone moving in
+   his hand, is not a step. This is the whole gate and it needs no GPS. */
+function wkRhythm(n){
+  if(wkCand.length<n) return false;
+  var a=wkCand.slice(-n), mn=1e9, mx=0;
+  for(var i=0;i<n;i++){ var d=a[i]; if(d<320||d>850) return false; if(d<mn)mn=d; if(d>mx)mx=d }
+  return (mx-mn)<=250;
+}
 function wkPeak(now){
-  if(wkGeoStill && wkGeoFixes.length && (now-wkGeoFixes[wkGeoFixes.length-1].t)>45000) wkGeoStill=false;
-  if(wkGeoStill) return;
   var dt=wkWalkPeak? (now-wkWalkPeak) : 0;
   wkWalkPeak=now;
   if(wkWalking){
-    if(dt>=280 && dt<=1000){ wkCount(1); return }
+    if(dt>=320 && dt<=850){ wkCount(1); return }
     wkWalking=false; wkCand=[];
   }
-  if(dt>=280 && dt<=1000) wkCand.push(dt); else wkCand=[];
+  if(dt>=320 && dt<=850) wkCand.push(dt); else wkCand=[];
   if(wkCand.length>4) wkCand.shift();
-  if(wkCand.length>=3){
-    var a=wkCand.slice(-3), mn=1e9, mx=0, ok=true;
-    for(var i=0;i<3;i++){ var d=a[i]; if(d<280||d>1000){ ok=false; break } if(d<mn)mn=d; if(d>mx)mx=d }
-    if(ok && (mx-mn)<=250){ wkWalking=true; wkCount(3) }
-  }
+  /* the rhythm decides. A good GPS fix can only help an unclear rhythm, never block a clear one. */
+  if(wkRhythm(3)){ wkWalking=true; wkCount(3) }
+  else if(wkGeoMoving && wkRhythm(2)){ wkWalking=true; wkCount(2) }
 }
 function wkGeoDist(a,b){
   var R=6371000, r=Math.PI/180;
@@ -2923,7 +2926,7 @@ function wkGeoInit(){
         while(wkGeoFixes.length>2) wkGeoFixes.shift();
         if(wkGeoFixes.length===2){
           var a=wkGeoFixes[0], b=wkGeoFixes[1];
-          if(b.t-a.t>=15000) wkGeoStill=(wkGeoDist(a,b)<4);
+          if(b.t-a.t>=15000) wkGeoMoving=(wkGeoDist(a,b)>=8);
         }
       },function(){}, {enableHighAccuracy:true,maximumAge:5000,timeout:20000});
     }).catch(function(){});
@@ -2958,6 +2961,39 @@ function wkOnMotion(e){
   }
 }
 var wkStepSensor=null, wkStepBase=null, wkStepPath=null, wkStepFallbackT=null, wkStepLive=false;
+/* the wrapper app (APK) can expose the phone's real step counter through this bridge */
+var wkBridgeOn=false, wkBridgeLast=0;
+function wkBridgeGet(){
+  try{
+    var b=window.MallStepsBridge;
+    if(!b || typeof b.available!=='function') return null;
+    return b.available()? b : null;
+  }catch(e){ return null }
+}
+function wkBridgeEvent(e){
+  if(!WKR) return;
+  var n=Number(e&&e.detail&&e.detail.session);
+  if(!isFinite(n)) return;
+  var d=n-wkBridgeLast;
+  if(d>0){ wkBridgeLast=n; wkCount(d) }
+  if(wkStepPath!=='hw'){ wkStepPath='hw'; wkSrcRefresh() }
+}
+function wkBridgeStart(){
+  var b=wkBridgeGet();
+  if(!b) return false;
+  try{ b.reset(); b.start() }catch(e){ return false }
+  wkBridgeOn=true; wkBridgeLast=0; wkStepPath='hw';
+  try{ var j=JSON.parse(b.get()); if(j && isFinite(Number(j.session))) wkBridgeLast=Number(j.session) }catch(e){}
+  window.addEventListener('mallsteps',wkBridgeEvent);
+  wkSrcRefresh();
+  return true;
+}
+function wkBridgeStop(){
+  if(!wkBridgeOn) return;
+  wkBridgeOn=false; wkBridgeLast=0;
+  try{ window.removeEventListener('mallsteps',wkBridgeEvent) }catch(e){}
+  try{ if(window.MallStepsBridge) window.MallStepsBridge.stop() }catch(e){}
+}
 function wkStepHwType(){
   try{
     if(typeof window.StepCounter==='function') return 'counter';
@@ -3028,6 +3064,7 @@ function wkMotionStop(){
 function wkAutoSteps(on){
   if(on){
     WK.auto=true; wkSave();
+    if(wkBridgeStart()){ wkCompassOn(); wkSrcRefresh(); return }
     var viaSensor=false;
     try{ viaSensor=wkStepSensorStart() }catch(e){ viaSensor=false }
     if(!viaSensor){ wkStepPath='accel'; wkMotionStart() }
@@ -3035,13 +3072,14 @@ function wkAutoSteps(on){
     wkCompassOn();
   } else {
     WK.auto=false; wkSave();
-    wkStepSensorStop(); wkMotionStop();
+    wkBridgeStop(); wkStepSensorStop(); wkMotionStop();
     wkStepPath=null;
   }
   wkSrcRefresh();
 }
 function wkStepPathLabel(){
   var ar=(lang==='ar');
+  if(wkStepPath==='hw') return ar?'عداد الموبايل':'phone counter';
   if(wkStepPath==='sensor') return ar?'عدّاد الخطوات في الموبايل':'phone step counter';
   if(wkStepPath==='wait') return ar?'بنجرب عدّاد الموبايل…':'trying the phone counter…';
   if(wkStepPath==='accel') return ar?'حساس الحركة (اهتزاز)':'motion sensor (acceleration)';
@@ -3171,6 +3209,7 @@ function wkOpen(){
   setTimeout(wkReflow,60);
 }
 function wkClose(){
+  try{ wkBridgeStop() }catch(e){}
   try{ wkWrongWatch(false); wkWrongHide() }catch(e){}
   document.body.classList.remove('walkOpen');
   document.body.classList.remove('walkRun');
