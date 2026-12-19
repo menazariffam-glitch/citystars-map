@@ -173,9 +173,9 @@ body.sheetOpen #sheet{transform:translateY(0)}
 .add-msg.bad{color:#9b2b2b}
 .fb.up{background:#fff3d6;color:#8a5a12;border:1px solid #f0dfb4}
 .tag.up{background:#fff3d6;color:#8a5a12}
-#wkNear{display:flex;align-items:center;gap:8px;padding:9px 11px;margin:8px 0;border-radius:11px;background:#fff7e3;border:1px solid #f0dfb4;font-size:calc(12.5px * var(--wfs,1));font-weight:700;color:#7a4d0a}
-#wkNear .nq{flex:1;min-width:0}
-#wkNear button{border:0;border-radius:9px;padding:7px 11px;font-weight:800;font-size:calc(12.5px * var(--wfs,1))}
+#wkNear{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:9px 11px;margin:8px 0;border-radius:11px;background:#fff7e3;border:1px solid #f0dfb4;font-size:calc(12.5px * var(--wfs,1));font-weight:700;color:#7a4d0a}
+#wkNear .nq{flex:1 1 100%;min-width:0;line-height:1.45}
+#wkNear button{flex:1 1 0;min-width:0;border:0;border-radius:9px;padding:8px 10px;font-weight:800;font-size:calc(12.5px * var(--wfs,1));white-space:nowrap}
 #wkNear .ny{background:#1d6b38;color:#fff}
 #wkNear .nn{background:#f3e3e3;color:#8a2b2b}
 #wkNear .nx{background:transparent;color:#8a5a12;font-size:calc(15px * var(--wfs,1))}
@@ -1080,7 +1080,7 @@ function showSheet(si,ui){
   var upInfo=placeInfo(u.i);
   if(upInfo && upInfo.verified!==true){
     var tu=document.createElement('span'); tu.className='tag up';
-    tu.textContent=addT('userPlace')+' · '+(upInfo.confirms||0)+'/5';
+    tu.textContent=addT('userPlace')+' · '+(upInfo.confirms||0)+'/5'+(upInfo.denies?(' · '+addT('denyTag')+' '+(upInfo.denies)):'');
     meta.appendChild(tu);
   }
   if(fs.length>1){
@@ -3096,7 +3096,7 @@ function wkNearPrompt(pl){
   el.appendChild(q);
   var y=document.createElement('button'); y.className='ny'; y.textContent=addT('nearYes');
   var n=document.createElement('button'); n.className='nn'; n.textContent=addT('nearNo');
-  var x=document.createElement('button'); x.className='nx'; x.textContent='\u00d7';
+  var x=document.createElement('button'); x.className='nx'; x.textContent=addT('nearSkipBtn');
   function done(msg){ try{ el.parentNode.removeChild(el) }catch(e){}; if(msg) wkNote(msg) }
   var SKIP=wkSkipList();
   y.onclick=function(){
@@ -3106,7 +3106,7 @@ function wkNearPrompt(pl){
     });
   };
   n.onclick=function(){
-    done(addT('nearThanks'));
+    done(addT('nearDenied'));
     wkDenyAdd(unit);
     syncSend('vote',{unit:unit,vote:'no'},function(){});
   };
@@ -3723,7 +3723,7 @@ function wkCompassFix(){
   raw.textContent=(ar?'قراءة الموبايل: α=':'Phone reading: alpha=')+r1(WKRAW.a)+
     (ar?' β=':' beta=')+r1(WKRAW.b)+(ar?' γ=':' gamma=')+r1(WKRAW.g)+
     (ar?' · الشاشة ':' · screen ')+r1(WKRAW.screen)+(ar?'°':'°')+
-    (ar?' · الاتجاه ':' · heading ')+(WKRAW.heading===null?'—':r1(WKRAW.heading)+'° '+compassLetter(WKRAW.heading))+
+    (ar?' · الاتجاه ':' · heading ')+(WKRAW.heading===null?'—':r1(WKRAW.heading)+'°'+((WKRAW.src==='abs'||WKRAW.src==='ios')?(' '+compassLetter(WKRAW.heading)):(ar?' (نسبي)':' (relative)')))+
     (WKRAW.axis?(ar?' · ('+ (WKRAW.axis==='top'?'من فوق':'من ضهر الموبايل') +')':' · ('+WKRAW.axis+')'):'');
   b.appendChild(raw);
   function addBtn(txt,fn){
@@ -3757,8 +3757,8 @@ var ADDT={
    savedNow:'اتسجل ✓', pending3:'هيظهر على الخريطة لما 3 ناس تانية تأكده',
    okSaved:'اتسجل. باقي {n} من ناس تانية عشان يظهر على الخريطة للكل',
    one:'تأكيد واحد', need1:'تأكيد واحد', needN:'{n} تأكيد', fail:'مش عارف أوصل، جرّب تاني', offline:'المزامنة مش متظبطة — الإضافة مش هتوصل',
-   noPos:'مفيش مكان متسجل', userPlace:'مضاف من مستخدم', nearQ:'المكان ده صح؟',
-   nearYes:'أيوه', nearNo:'لأ', nearThanks:'تمام، شكرًا', nearSkip:'مش هنبعت حاجة — مش هنسألك تاني', nearVerified:'اتأكد المكان ✓',
+   noPos:'مفيش مكان متسجل', userPlace:'مضاف من مستخدم', nearQ:'لتحسين الخدمة، من فضلك أكد المكان أو انفيه',
+   nearYes:'أكد', nearNo:'انفي', nearSkipBtn:'تخطى', nearDenied:'تم النفي', denyTag:'نفي', nearThanks:'تمام، شكرًا', nearSkip:'مش هنبعت حاجة — مش هنسألك تاني', nearVerified:'اتأكد المكان ✓',
    fix:'صحّح المكان', fixSub:'لو المكان متسجل في غلط أو اتنقل — اقف في مكانه الصح وحدده',
    fixNow:'مكانه الحالي', fixNew:'المكان الجديد', fixFrom:'على بعد', fixSend:'أرسل التصحيح',
    fixSaved:'اتسجل التصحيح · باقي {n}', fixDone:'اتحرك المكان على الخريطة',
@@ -3780,8 +3780,8 @@ var ADDT={
    savedNow:'Saved ✓', pending3:'It shows on the map once 3 other people confirm it',
    okSaved:'Saved. {n} from other people and it shows on the map for everyone',
    one:'one', need1:'one more confirmation', needN:'{n} more confirmations', fail:'Could not reach the server, try again', offline:'Sync is not set up — the addition will not be sent',
-   noPos:'no position recorded', userPlace:'added by a user', nearQ:'Is this place right?',
-   nearYes:'Yes', nearNo:'No', nearThanks:'Thanks', nearSkip:'Nothing sent — we will not ask again', nearVerified:'Place confirmed ✓',
+   noPos:'no position recorded', userPlace:'added by a user', nearQ:'To improve the map, please confirm this place or deny it',
+   nearYes:'Confirm', nearNo:'Deny', nearSkipBtn:'Skip', nearDenied:'Denied', denyTag:'denies', nearThanks:'Thanks', nearSkip:'Nothing sent — we will not ask again', nearVerified:'Place confirmed ✓',
    fix:'Correct the location', fixSub:'If it is in the wrong spot or moved — stand at the right spot and set it',
    fixNow:'current spot', fixNew:'new spot', fixFrom:'about', fixSend:'Send the correction',
    fixSaved:'Correction saved · {n}', fixDone:'The place moved on the map',
