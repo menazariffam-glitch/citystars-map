@@ -262,6 +262,7 @@ body.walkOpen #mapwrap{margin-bottom:calc(var(--walkh,30vh) + 6px)}
 .wk-sub{font-size:calc(12.5px * var(--wfs,1));color:var(--muted);margin-top:3px}
 .wk-prog{display:flex;align-items:center;gap:8px;margin-top:10px}
 .wk-prog span{font-size:calc(10.5px * var(--wfs,1));font-weight:700;color:var(--muted);white-space:nowrap}
+.wk-src{font-size:calc(10px * var(--wfs,1));font-weight:700;color:var(--muted);text-align:center;margin:2px 0 0}
 .wk-bar{flex:1;height:5px;border-radius:4px;background:#e8eff5;overflow:hidden}
 .wk-bar i{display:block;height:100%;width:0;background:var(--blue);transition:width .2s}
 .wk-warn{margin-top:9px;background:#fdf3e2;color:#8a5a12;border-radius:12px;padding:9px 11px;
@@ -523,6 +524,7 @@ body.walkRun main{background:linear-gradient(180deg,#fdf3dc 0%,#f8ecd2 100%)}
       </div>
     </div>
     <div class="wk-prog"><div class="wk-bar"><i id="wkBar"></i></div><span id="wkCnt">0/0</span></div>
+    <div class="wk-src" id="wkSrcLine" hidden></div>
     <button class="wk-cstat" id="wkCStat" hidden></button>
     <div class="wk-warn" id="wkWarn" hidden><span>شكلك فوّتت الممر</span><button id="wkWarnBack">رجّع ٥ خطوات</button><button id="wkWarnHere">أنا هنا</button></div>
     <div class="wk-btns">
@@ -1802,6 +1804,7 @@ function wkLabels(){
   if(f&&f.classList.contains('empty')) f.textContent=wt('pickFrom');
   if(t&&t.classList.contains('empty')) t.textContent=wt('pickTo');
   var a=$('#wkArrowLbl'); if(a) a.textContent=wt('fwd');
+  try{ wkSrcRefresh() }catch(e){}
 }
 function wkSide(){ return lang==='ar'?'شمالك':'left' }
 
@@ -2913,49 +2916,103 @@ function wkOnMotion(e){
     }
   }
 }
-var wkStepSensor=null, wkStepBase=null, wkStepPath=null;
+var wkStepSensor=null, wkStepBase=null, wkStepPath=null, wkStepFallbackT=null, wkStepLive=false;
+function wkStepHwType(){
+  try{
+    if(typeof window.StepCounter==='function') return 'counter';
+    if(typeof window.StepDetector==='function') return 'detector';
+  }catch(e){}
+  return null;
+}
+function wkStepSensorStop(){
+  if(wkStepFallbackT){ clearTimeout(wkStepFallbackT); wkStepFallbackT=null }
+  try{ if(wkStepSensor){ wkStepSensor.stop(); wkStepSensor=null } }catch(e){ wkStepSensor=null }
+  wkStepLive=false;
+}
+function wkStepSensorFail(){
+  wkStepSensorStop();
+  wkStepPath='accel';
+  if(WK.auto) wkMotionStart();
+  wkSrcRefresh();
+}
 function wkStepSensorStart(){
   if(wkStepSensor) return true;
-  if(typeof window.StepCounter!=='function') return false;
+  var kind=wkStepHwType();
+  if(!kind) return false;
   try{
-    wkStepSensor=new window.StepCounter({frequency:5});
-    wkStepSensor.addEventListener('reading',function(){
+    var sen=(kind==='counter')?new window.StepCounter({frequency:5}):new window.StepDetector({frequency:5});
+    wkStepSensor=sen;
+    /* the phone counter is only claimed once the sensor is really running */
+    function live(){
+      if(wkStepLive) return;
+      wkStepLive=true; wkStepPath='sensor';
+      if(wkStepFallbackT){ clearTimeout(wkStepFallbackT); wkStepFallbackT=null }
+      wkMotionStop();
+      wkSrcRefresh();
+    }
+    sen.addEventListener('activate',live);
+    sen.addEventListener('reading',function(){
+      live();
       if(!WKR) return;
-      var n=wkStepSensor.steps;
+      if(kind==='detector'){ wkCount(1); return }
+      var n=Number(sen.steps);
+      if(!isFinite(n)) return;
       if(wkStepBase===null){ wkStepBase=n; return }
       var d=n-wkStepBase;
       if(d>0){ wkStepBase=n; wkCount(d) }
     });
-    wkStepSensor.addEventListener('error',function(){ wkStepSensor=null; wkStepPath='accel'; });
-    wkStepSensor.start();
-    wkStepPath='sensor';
+    sen.addEventListener('error',function(){ wkStepSensorFail() });
+    wkStepPath='wait';
+    sen.start();
+    if(sen.activated) live();
+    /* no activation in 2.5s: count from motion meanwhile, keep the sensor listening */
+    wkStepFallbackT=setTimeout(function(){
+      if(!wkStepLive && WK.auto){ wkStepPath='accel'; wkMotionStart(); wkSrcRefresh() }
+    },2500);
     return true;
   }catch(e){ wkStepSensor=null; return false }
+}
+function wkMotionStart(){
+  if(wkMotionOn) return;
+  wkMotionOn=true;
+  if(window.DeviceMotionEvent && DeviceMotionEvent.requestPermission){
+    try{ DeviceMotionEvent.requestPermission().then(function(r){ if(r!=='granted') wkNote(lang==='ar'?'الصلاحية مرفوضة — استخدم «خطوة +»':'Permission refused — use + step') }).catch(function(){}) }catch(e){}
+  }
+  window.addEventListener('devicemotion',wkOnMotion);
+}
+function wkMotionStop(){
+  wkMotionOn=false; wkStepUp=false; wkStepTimes=[];
+  try{ window.removeEventListener('devicemotion',wkOnMotion) }catch(e){}
 }
 function wkAutoSteps(on){
   if(on){
     WK.auto=true; wkSave();
     var viaSensor=false;
     try{ viaSensor=wkStepSensorStart() }catch(e){ viaSensor=false }
-    if(!viaSensor && !wkMotionOn){
-      wkMotionOn=true; wkStepPath='accel';
-      if(window.DeviceMotionEvent && DeviceMotionEvent.requestPermission){
-        try{ DeviceMotionEvent.requestPermission().then(function(r){ if(r!=='granted') wkNote(lang==='ar'?'الصلاحية مرفوضة — استخدم «خطوة +»':'Permission refused — use + step') }).catch(function(){}) }catch(e){}
-      }
-      window.addEventListener('devicemotion',wkOnMotion);
-    }
+    if(!viaSensor){ wkStepPath='accel'; wkMotionStart() }
     wkCompassOn();
   } else {
-    WK.auto=false; wkSave(); wkMotionOn=false; wkStepUp=false;
-    window.removeEventListener('devicemotion',wkOnMotion);
-    try{ if(wkStepSensor){ wkStepSensor.stop(); wkStepSensor=null } }catch(e){}
+    WK.auto=false; wkSave();
+    wkStepSensorStop(); wkMotionStop();
     wkStepPath=null;
   }
+  wkSrcRefresh();
 }
 function wkStepPathLabel(){
-  if(wkStepPath==='sensor') return (lang==='ar'?'عدّاد الخطوات في الموبايل':'the phone step counter');
-  if(wkStepPath==='accel') return (lang==='ar'?'حساس الحركة (اهتزاز)':'motion sensor (acceleration)');
-  return (lang==='ar'?'مش شغال':'off');
+  var ar=(lang==='ar');
+  if(wkStepPath==='sensor') return ar?'عدّاد الخطوات في الموبايل':'phone step counter';
+  if(wkStepPath==='wait') return ar?'بنجرب عدّاد الموبايل…':'trying the phone counter…';
+  if(wkStepPath==='accel') return ar?'حساس الحركة (اهتزاز)':'motion sensor (acceleration)';
+  return ar?'مش شغال':'off';
+}
+function wkSrcRefresh(){
+  var t=(lang==='ar'?'المصدر: ':'Source: ')+wkStepPathLabel();
+  var a=document.getElementById('wkSrcLine');
+  if(a){ a.textContent=t; a.hidden=!wkStepPath }
+  var b=document.getElementById('wkSetSrc'); if(b) b.textContent=t;
+  var c=document.getElementById('setSrc'); if(c) c.textContent=t;
+  var d=document.getElementById('setSrcNote');
+  if(d) d.hidden=!(WK.auto && wkStepPath==='accel' && !wkStepHwType());
 }
 
 /* ---------- wrong way ---------- */
@@ -3470,7 +3527,7 @@ $('#wkSet').onclick=function(){
   var ab=document.createElement('button'); ab.className='wk-pick'; ab.id='wkAutoBtn';
   ab.textContent=WK.auto?(lang==='ar'?'شغال':'on'):(lang==='ar'?'مقفول':'off');
   au.appendChild(ab);
-  var src=document.createElement('div'); src.className='wk-hint'; src.style.margin='6px 0 0';
+  var src=document.createElement('div'); src.className='wk-hint'; src.style.margin='6px 0 0'; src.id='wkSetSrc';
   src.textContent=(lang==='ar'?'المصدر: ':'Source: ')+wkStepPathLabel();
   au.appendChild(src); b.appendChild(au);
 
@@ -4720,11 +4777,16 @@ function wkSettings(){
   var sp=setFld(st('steps'));
   var s1=document.createElement('button'); s1.className='wk-pick'; s1.style.width='100%';
   s1.textContent=st('auto')+': '+(WK.auto?st('on'):st('off'));
-  s1.onclick=function(){ wkAutoSteps(!WK.auto); s1.textContent=st('auto')+': '+(WK.auto?st('on'):st('off')); updRaw() };
+  s1.onclick=function(){ wkAutoSteps(!WK.auto); s1.textContent=st('auto')+': '+(WK.auto?st('on'):st('off')); updRaw(); wkSrcRefresh() };
   sp.appendChild(s1);
-  var s2=document.createElement('div'); s2.className='wk-hint'; s2.style.margin='8px 0 0';
+  var s2=document.createElement('div'); s2.className='wk-hint'; s2.style.margin='8px 0 0'; s2.id='setSrc';
   s2.textContent=st('src')+wkStepPathLabel();
   sp.appendChild(s2);
+  var s2n=document.createElement('div'); s2n.className='wk-hint'; s2n.style.margin='2px 0 0'; s2n.id='setSrcNote';
+  s2n.textContent=(ar?'كروم مش بيدّي عدّاد الخطوات — محتاج أبلكيشن':'Chrome doesn\'t expose the step counter — needs an app');
+  s2n.hidden=true;
+  sp.appendChild(s2n);
+  try{ wkSrcRefresh() }catch(e){}
   var s3=document.createElement('div'); s3.className='wk-hint'; s3.style.margin='4px 0 0'; s3.id='setRaw';
   sp.appendChild(s3);
   function updRaw(){
@@ -4839,6 +4901,7 @@ function wkSettings(){
   cl.onclick=wkModalClose; b.appendChild(cl);
 
   wkModal(st('title'),b);
+  try{ wkSrcRefresh() }catch(e){}
 }
 $('#setBtn').onclick=function(){ wkSettings() };
 
