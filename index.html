@@ -263,6 +263,7 @@ body.walkOpen #mapwrap{margin-bottom:calc(var(--walkh,30vh) + 6px)}
 .wk-prog{display:flex;align-items:center;gap:8px;margin-top:10px}
 .wk-prog span{font-size:calc(10.5px * var(--wfs,1));font-weight:700;color:var(--muted);white-space:nowrap}
 .hd-arrow{display:flex;align-items:center;gap:5px;min-width:0;margin:0 6px 0 2px}
+.hd-arrow[hidden]{display:none !important}
 .hd-arrow svg{width:22px;height:22px;display:block;flex:0 0 auto;transition:transform .2s linear}
 .hd-arrow span{font-size:calc(11px * var(--wfs,1));font-weight:800;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wk-src{font-size:calc(10px * var(--wfs,1));font-weight:700;color:var(--muted);text-align:center;margin:2px 0 0}
@@ -697,6 +698,7 @@ function maxW(){ return fitW*1.7 }
 function applyVb(){
   svg.setAttribute('viewBox', vb.x+' '+vb.y+' '+vb.w+' '+vb.h);
   placePill();
+  svcScale();
 }
 function clampPan(){
   var b=cb(), v=vb;
@@ -962,6 +964,7 @@ function svcFloor(id){
 }
 function svcScan(){
   if(typeof svg==='undefined'||!svg) return;
+  SVC={};                                   /* only the floor on screen */
   var els=svg.querySelectorAll('[id]');   /* service shapes are sometimes <g>, sometimes a bare <path> */
   for(var i=0;i<els.length;i++){
     var id=els[i].id||'';
@@ -970,10 +973,33 @@ function svcScan(){
     var f=svcFloor(id); if(!f) continue;
     var b=null; try{ b=els[i].getBBox() }catch(e){}
     if(!b||!b.width) continue;
-    SVC[id]={id:id,kind:m[1].toLowerCase(),floor:f,x:b.x+b.width/2,y:b.y+b.height/2};
+    SVC[id]={id:id,kind:m[1].toLowerCase(),floor:f,x:b.x+b.width/2,y:b.y+b.height/2,w:b.width,h:b.height,k:0,el:els[i],t0:(els[i].getAttribute('transform')||'')};
   }
+  try{ svcScale() }catch(e){}
 }
 function svcName(kind){ return SVC_NAME[lang==='ar'?'ar':'en'][kind]||kind }
+/* the plan's pictograms are 3-7 px on a phone at fit zoom: grow each one so it reads at
+   roughly 15 px whatever the zoom, without moving it */
+function svcScale(){
+  try{
+    if(typeof svg==='undefined'||!svg||!vb.w) return;
+    var vw=svg.getBoundingClientRect().width||390;
+    var pxPerUnit=vw/vb.w;
+    if(!(pxPerUnit>0)) return;
+    Object.keys(SVC).forEach(function(id){
+      var s=SVC[id]; if(!s.w) return;
+      var nat=s.w*pxPerUnit;                       /* how big it is on screen as drawn */
+      var k=nat>0?Math.max(1,Math.min(4,16/nat)):1; /* grow it to about 16 px */
+      if(Math.abs(k-(s.k||0))<0.04) return;
+      s.k=k;
+      var el=s.el||svg.querySelector('[id="'+id+'"]'); if(!el) return;
+      s.el=el;
+      try{
+        el.setAttribute('transform','translate('+s.x+','+s.y+') scale('+k.toFixed(3)+') translate('+(-s.x)+','+(-s.y)+') '+(s.t0||''));
+      }catch(e){}
+    });
+  }catch(e){}
+}
 /* the pictograms are 3-6 px on screen at fit zoom: give each one a real tap area on top */
 function svcHitLayer(){
   if(typeof svg==='undefined'||!svg) return;
@@ -1630,7 +1656,7 @@ function svcRow(sv){
   b.appendChild(nm);
   var bd=document.createElement('div'); bd.className='badges';
   var f=document.createElement('span'); f.className='fb'; f.textContent=fshort(sv.floor); bd.appendChild(f);
-  var u=document.createElement('span'); u.className='fb'; u.textContent=sv.id; bd.appendChild(u);
+  var u=document.createElement('span'); u.className='fb'; u.textContent=unitLabel(sv.id); bd.appendChild(u);
   b.appendChild(bd);
   b.onclick=function(){ results.classList.remove('on'); q.blur(); svcCard(sv) };
   return b;
@@ -3829,7 +3855,15 @@ function vMountHeader(){
   if(box.parentNode) box.parentNode.insertBefore(m,box.nextSibling);
 }
 /* ---------- categories & nearest ---------- */
-var CATS=[
+var SVCCATS=[
+ {id:'svcwc', ar:'حمامات', en:'Toilets', svc:'wc'},
+ {id:'svcwcd', ar:'حمام ذوي الاحتياجات', en:'Accessible toilet', svc:'disabledwc'},
+ {id:'svcatm', ar:'صراف', en:'ATM', svc:'atm'},
+ {id:'svcmosque', ar:'مصلى', en:'Prayer room', svc:'mosque'},
+ {id:'svcbaby', ar:'حضانة أطفال', en:'Baby care', svc:'babycare'},
+ {id:'svcinfo', ar:'استعلامات', en:'Information', svc:'info'}
+];
+var CATS=SVCCATS.concat([
 
  {id:'atm', ar:'صرافات', en:'ATMs'},
  {id:'food', ar:'أكل وشرب', en:'Food & drink', kw:['cafe','caff','coffee','espresso','starbucks','dunkin','donut','pizza','burger','kfc','mcdonald','hardee','subway','sushi','restaurant','grill','kitchen','bakery','patisserie','sweet','juice','smoothie','crepe','waffle','shawarma','koshary','feteer','kebab','chicken','gelato','ice cream','baskin','chocolate','boba','مطعم','كافيه','قهوة','حلويات','عصير','فطير','مشويات','فراخ','شاورما']},
@@ -3847,7 +3881,7 @@ var CATS=[
  {id:'fun', ar:'سينما وترفيه', en:'Cinema & fun', kw:['cinema','cine','movie','movies','magic planet','sparky','game','ترفيه','سينما']},
  {id:'optic', ar:'نظارات', en:'Optics', kw:['optic','optics','eyewear','sunglasses','نظار']},
  {id:'telecom', ar:'اتصالات', en:'Telecom', kw:['vodafone','orange','etisalat','telecom','اتصالات']}
-];
+]);
 var CATSYN={
  food:['قهوة','كافيه','مطعم','مطاعم','أكل','اكل','غدا','عشاء','فطار','حلويات','كشري','سوشي','برجر','وجبات','مشروبات'],
  atm:['صراف','ماكينة','فلوس','كاش','atm'],
@@ -3867,6 +3901,18 @@ var CATSYN={
  telecom:['اتصالات','خطوط','شريحة','انترنت']
 };
 CATS.forEach(function(c){ if(CATSYN[c.id]) c.syn=CATSYN[c.id] });
+/* every service drawn in every floor plan, indexed once (the map itself only holds one floor) */
+var SVCALL=[];
+function svcIndexAll(){
+  SVCALL=[];
+  var re=/id=\\?"(K[^"\\]*?_(disabledwc|malemosque|babycare|mosque|info|atm|wc)_[^"\\]*)\\?"/g;
+  FLOORS.forEach(function(f){
+    var m; re.lastIndex=0;
+    while((m=re.exec(f.svg))){
+      SVCALL.push({id:m[1],kind:m[2].toLowerCase(),floor:f.k});
+    }
+  });
+}
 var CATOF={}, activeCat=null, wkLocPurpose=null;
 function catHas(n,k){
   if(/[A-Za-z]/.test(k)){
@@ -3888,7 +3934,8 @@ function catInit(){
         if(isAtm){ CATOF[si]='atm'; return }
         continue;
       }
-      for(j=0;j<c.kw.length;j++){ if(catHas(n,c.kw[j])){ CATOF[si]=c.id; return } }
+      var kw=c.kw||[];
+      for(j=0;j<kw.length;j++){ if(catHas(n,kw[j])){ CATOF[si]=c.id; return } }
     }
   });
 }
@@ -3937,6 +3984,18 @@ function renderStoreList(list, countText){
 function showCat(id){
   activeCat=id; renderCats();
   var c=CATS.filter(function(x){ return x.id===id })[0]; if(!c) return;
+  if(c.svc){
+    if(!SVCALL.length) svcIndexAll();
+    var slist=[];
+    SVCALL.forEach(function(sv){ if(sv.kind===c.svc) slist.push({svc:sv, fl:sv.floor}) });
+    slist.sort(function(a,b){
+      var fa=ORDER.indexOf(a.fl), fb=ORDER.indexOf(b.fl);
+      if(fa!==fb) return fa-fb;
+      return String(a.svc.id).localeCompare(String(b.svc.id));
+    });
+    renderStoreList(slist, catName(c)+' · '+slist.length+(lang==='ar'?' مكان':' places'));
+    return;
+  }
   var list=[];
   STORES.forEach(function(st,si){
     if(CATOF[si]!==id) return;
