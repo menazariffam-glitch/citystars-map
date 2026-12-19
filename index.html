@@ -2874,7 +2874,12 @@ function showCat(id){
     if(fa!==fb) return fa-fb;
     return String(STORES[a.si].n).localeCompare(String(STORES[b.si].n),'ar');
   });
+  if(nearMode){
+    var a=nearAnchor();
+    if(a) list.forEach(function(it){ it.d=wkDistTo(a,it.si) });
+  }
   renderStoreList(list, catName(c)+' · '+list.length+(lang==='ar'?' محل':' stores'));
+  if(nearMode){ var a2=nearAnchor(); if(a2) showRefRow(a2) }
 }
 var nearRef=null;   /* the place «الأقرب ليّا» measures from, always shown and always changeable */
 function nearAnchor(){
@@ -2884,8 +2889,11 @@ function nearAnchor(){
   if(sel && sel.si!==undefined && NAVD.dest[sel.si] && NAVD.dest[sel.si].c) return {p:NAVD.dest[sel.si].c, n:STORES[sel.si].n};
   return null;
 }
+var nearMode=false;
+/* «الأقرب ليّا»: it never searches or picks a shop on its own. It makes sure there is a
+   reference place (asking for one when there is none), then opens the ordinary browse
+   list with all the categories, and keeps the reference visible and changeable on top. */
 function showNearest(){
-  activeCat='near'; renderCats();
   var a=nearAnchor();
   if(!a){
     wkLocPurpose='nearest';
@@ -2895,26 +2903,35 @@ function showNearest(){
       : 'Set your spot first: Walk → My location, then come back.');
     return;
   }
-  var out=[], S=wkS();
-  Object.keys(NAVD.dest).forEach(function(k){
-    var d=NAVD.dest[k]; if(!d || !d.c) return;
-    var st=STORES[k]; if(!st) return;
-    if(/^(gate|elevator)/i.test(st.n||'')) return;
-    if(a.n && st.n===a.n) return;
-    var f1=false, ui=0;
-    st.u.forEach(function(u,i){ if(u.f==='1'){ f1=true; if(ui===0) ui=i } });
-    if(!f1) return;
-    out.push({si:+k, ui:ui, d:Math.hypot(d.c[0]-a.p[0], d.c[1]-a.p[1])*S});
-  });
-  out.sort(function(x,y){ return x.d-y.d });
-  out=out.slice(0,5);
-  renderStoreList(out, (lang==='ar'?'أقرب ٥ محلات من ':'Nearest 5 from ')+dsp(a.n));
-  showRefRow(a);
+  nearMode=true; activeCat=null; renderCats();
+  try{ var qi=document.getElementById('q'); if(qi){ qi.value=''; } }catch(e){}
+  showAllStores();
 }
-/* the reference line: states the place the list is measured from and opens the picker
-   to change it, so a stale spot is never used without saying so */
+function wkDistTo(a,si){
+  var d=NAVD.dest[String(si)]; if(!d||!d.c||!a||!a.p) return null;
+  return Math.hypot(d.c[0]-a.p[0], d.c[1]-a.p[1])*wkS();
+}
+function showAllStores(){
+  var a=nearAnchor(), list=[];
+  STORES.forEach(function(st,si){
+    var ui=0, has=false;
+    st.u.forEach(function(u,i){ if(u.f==='1'){ has=true; if(ui===0) ui=i } });
+    if(!has) st.u.forEach(function(u,i){ if(u.f && ui===0) ui=i });
+    var fs=storeFloors(st);
+    list.push({si:si,ui:ui,fl:fs[0]||null,d:wkDistTo(a,si)});
+  });
+  list.sort(function(x,y){
+    var fa=ORDER.indexOf(x.fl), fb=ORDER.indexOf(y.fl);
+    if(fa!==fb) return fa-fb;
+    return String(STORES[x.si].n).localeCompare(String(STORES[y.si].n),'ar');
+  });
+  renderStoreList(list, (lang==='ar'?'كل المحلات · ':'All shops · ')+list.length);
+  if(a) showRefRow(a);
+}
+/* the reference line: says which place the distances are measured from and opens the
+   picker to change it, so a stale spot is never used silently */
 function showRefRow(a){
-  if(!results) return;
+  if(!results || !a) return;
   var b=document.createElement('button'); b.className='refrow'; b.id='refRow';
   b.innerHTML='<span class="rl">'+(lang==='ar'?'المكان اللي بتقيس منه':'Measuring from')+'</span>'+
     '<span class="rv" dir="auto">'+dsp(a.n)+'</span>'+
