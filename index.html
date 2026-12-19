@@ -1840,6 +1840,10 @@ function wkSetLoc(p, facing, name){
   if(WKR){ wkStart(); return }
   wkDraw(); wkZoomLoc();
 }
+function wkAfterLoc(){
+  if(wkLocPurpose==='nearest'){ wkLocPurpose=null; try{ showNearest() }catch(e){}; return }
+  if(!wkTo) wkPickDestAndGo();
+}
 function wkZoomLoc(){
   if(!wkLoc) return;
   var A=vpAspect()||0.6, w=420, h=w/A;
@@ -1856,8 +1860,8 @@ function wkFinishLoc(v, PA, rightSi, kind){
     }
     var nm1=(lang==='ar'?'عند '+v.name:'at '+v.name);
     wkSetLoc(PA, facing, nm1);
-    if(!wkTo){ wkPickDestAndGo(); return }
     wkNote(wt('locSet')+' · '+v.name+' '+wt('onRight'));
+    wkAfterLoc();
     return;
   }
   if(kind==='front' && v.si!==undefined){
@@ -1885,7 +1889,7 @@ function wkFinishLoc(v, PA, rightSi, kind){
   }
   var nm=(lang==='ar'?'عند '+v.name:'at '+v.name);
   wkSetLoc(PA, facing, nm);
-  if(!wkTo){ wkPickDestAndGo(); return }
+  if(!wkTo){ wkAfterLoc(); return }
   if(facing!==null && rightSi!==null && rightSi!==undefined){
     wkNote(wt('locSet')+' · '+wt('facingSet')+' '+STORES[rightSi].n);
   } else if(facing!==null){
@@ -2534,7 +2538,7 @@ var CATSYN={
  telecom:['اتصالات','خطوط','شريحة','انترنت']
 };
 CATS.forEach(function(c){ if(CATSYN[c.id]) c.syn=CATSYN[c.id] });
-var CATOF={}, activeCat=null;
+var CATOF={}, activeCat=null, wkLocPurpose=null;
 function catHas(n,k){
   if(/[A-Za-z]/.test(k)){
     try{ return new RegExp('(^|[^a-z])'+k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'([^a-z]|$)').test(n) }catch(e){ return n.indexOf(k)>-1 }
@@ -2618,6 +2622,8 @@ function showNearest(){
   activeCat='near'; renderCats();
   var a=nearAnchor();
   if(!a){
+    wkLocPurpose='nearest';
+    try{ wkLocFlow(); return }catch(e){ wkLocPurpose=null }
     renderStoreList([], lang==='ar'
       ? 'حدّد مكانك الأول: من «مشي» ← «موقعى»، وبعدين ارجع هنا.'
       : 'Set your spot first: Walk → My location, then come back.');
