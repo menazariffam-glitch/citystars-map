@@ -709,6 +709,7 @@ function applyVb(){
   svg.setAttribute('viewBox', vb.x+' '+vb.y+' '+vb.w+' '+vb.h);
   placePill();
   svcScale();
+  svcDotsSize();
   svcTagsPlace();
 }
 function clampPan(){
@@ -995,10 +996,44 @@ function svcScan(){
     SVC[id]={id:id,kind:m[1].toLowerCase(),floor:f,x:b.x+b.width/2,y:b.y+b.height/2,w:b.width,h:b.height,k:0,el:els[i],t0:(els[i].getAttribute('transform')||'')};
   }
   try{ svcScale() }catch(e){}
+  try{ svcDots() }catch(e){}
   try{ svcTags() }catch(e){}
   try{ requestAnimationFrame(function(){ svcScale(); svcTagsPlace(); }) }catch(e){}
 }
 /* a visible name over every service icon: without it a small pictogram is just a red speck */
+/* our own marker, so a service is never a speck the plan happens to draw faintly */
+function svcDots(){
+  var g=document.getElementById('svcDots');
+  if(!g){ g=document.createElementNS('http://www.w3.org/2000/svg','g'); g.setAttribute('id','svcDots'); svg.appendChild(g) }
+  while(g.firstChild) g.removeChild(g.firstChild);
+  Object.keys(SVC).forEach(function(id){
+    var s=SVC[id];
+    if(s.kind==='atm') return;
+    var c=document.createElementNS('http://www.w3.org/2000/svg','circle');
+    c.setAttribute('cx',s.x); c.setAttribute('cy',s.y); c.setAttribute('r',s.r||10);
+    c.setAttribute('fill','#b62528');
+    c.setAttribute('stroke','#fffdf7');
+    c.setAttribute('stroke-width','1.6');
+    c.setAttribute('vector-effect','non-scaling-stroke');
+    c.setAttribute('pointer-events','none');
+    g.appendChild(c);
+    s.dot=c;
+  });
+  svcDotsSize();
+}
+function svcDotsSize(){
+  try{
+    if(typeof svg==='undefined'||!svg||!vb.w) return;
+    var vw=svg.getBoundingClientRect().width||390;
+    var pxPerUnit=vw/vb.w; if(!(pxPerUnit>0)) return;
+    var r=8/pxPerUnit;                       /* 8 px radius on screen, whatever the zoom */
+    Object.keys(SVC).forEach(function(id){
+      var s=SVC[id]; if(!s.dot) return;
+      s.r=r;
+      s.dot.setAttribute('r',r.toFixed(2));
+    });
+  }catch(e){}
+}
 function svcTags(){
   var box=document.getElementById('svcTags'); if(!box) return;
   box.innerHTML='';
