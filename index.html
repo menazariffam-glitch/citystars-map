@@ -264,6 +264,10 @@ body.walkOpen #mapwrap{margin-bottom:calc(var(--walkh,30vh) + 6px)}
 .wk-prog span{font-size:calc(10.5px * var(--wfs,1));font-weight:700;color:var(--muted);white-space:nowrap}
 .hd-arrow{display:flex;align-items:center;gap:5px;min-width:0;margin:0 6px 0 2px}
 .hd-arrow[hidden]{display:none !important}
+#svcTags{position:absolute;inset:0;pointer-events:none;z-index:7;overflow:hidden}
+.svctag{position:absolute;transform:translate(-50%,-150%);background:rgba(255,253,247,.94);
+  border:1px solid #e6ddc9;color:var(--navy);font-size:10px;font-weight:800;line-height:1.2;
+  padding:1px 5px;border-radius:7px;white-space:nowrap;box-shadow:0 1px 3px rgba(11,22,32,.12)}
 .hd-arrow svg{width:22px;height:22px;display:block;flex:0 0 auto;transition:transform .2s linear}
 .hd-arrow span{font-size:calc(11px * var(--wfs,1));font-weight:800;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wk-src{font-size:calc(10px * var(--wfs,1));font-weight:700;color:var(--muted);text-align:center;margin:2px 0 0}
@@ -464,6 +468,7 @@ body.walkRun main{background:linear-gradient(180deg,#fdf3dc 0%,#f8ecd2 100%)}
   <svg id="map" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"></svg>
   <div class="chips" id="chips" dir="ltr"></div>
   <div id="pill" dir="auto"></div>
+  <div id="svcTags" aria-hidden="true"></div>
   <div class="zoomctl">
     <button id="mapCompass" aria-label="compass">
       <svg viewBox="0 0 48 48" aria-hidden="true">
@@ -699,6 +704,7 @@ function applyVb(){
   svg.setAttribute('viewBox', vb.x+' '+vb.y+' '+vb.w+' '+vb.h);
   placePill();
   svcScale();
+  svcTagsPlace();
 }
 function clampPan(){
   var b=cb(), v=vb;
@@ -976,6 +982,39 @@ function svcScan(){
     SVC[id]={id:id,kind:m[1].toLowerCase(),floor:f,x:b.x+b.width/2,y:b.y+b.height/2,w:b.width,h:b.height,k:0,el:els[i],t0:(els[i].getAttribute('transform')||'')};
   }
   try{ svcScale() }catch(e){}
+  try{ svcTags() }catch(e){}
+}
+/* a visible name over every service icon: without it a small pictogram is just a red speck */
+function svcTags(){
+  var box=document.getElementById('svcTags'); if(!box) return;
+  box.innerHTML='';
+  Object.keys(SVC).forEach(function(id){
+    var s=SVC[id];
+    if(s.kind==='atm') return;          /* the ATM pictograms are many and already obvious */
+    var d=document.createElement('div');
+    d.className='svctag';
+    d.textContent=svcName(s.kind);
+    (function(sv,el){
+      el.style.pointerEvents='auto';
+      el.onclick=function(){ try{ svcCard(sv) }catch(e){} };
+    })(s,d);
+    box.appendChild(d);
+    s.tag=d;
+  });
+  svcTagsPlace();
+}
+function svcTagsPlace(){
+  var box=document.getElementById('svcTags'); if(!box) return;
+  var wr=wrapRect();
+  Object.keys(SVC).forEach(function(id){
+    var s=SVC[id]; if(!s.tag) return;
+    var p=toClient(s.x,s.y);
+    var x=p.x-wr.left, y=p.y-wr.top;
+    if(x<-40||y<-20||x>wr.width+40||y>wr.height+40){ s.tag.style.display='none'; return }
+    s.tag.style.display='';
+    s.tag.style.left=x+'px';
+    s.tag.style.top=y+'px';
+  });
 }
 function svcName(kind){ return SVC_NAME[lang==='ar'?'ar':'en'][kind]||kind }
 /* the plan's pictograms are 3-7 px on a phone at fit zoom: grow each one so it reads at
@@ -1008,7 +1047,7 @@ function svcHitLayer(){
   Object.keys(SVC).forEach(function(id){
     var s=SVC[id];
     var c=document.createElementNS('http://www.w3.org/2000/svg','circle');
-    c.setAttribute('cx',s.x); c.setAttribute('cy',s.y); c.setAttribute('r',34);
+    c.setAttribute('cx',s.x); c.setAttribute('cy',s.y); c.setAttribute('r',34*(s.k||1));
     c.setAttribute('fill','transparent'); c.setAttribute('pointer-events','all');
     c.setAttribute('data-svc',id);
     g.appendChild(c);
