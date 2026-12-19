@@ -178,7 +178,8 @@ body.sheetOpen #sheet{transform:translateY(0)}
 #wkNear button{flex:1 1 0;min-width:0;border:0;border-radius:9px;padding:8px 10px;font-weight:800;font-size:calc(12.5px * var(--wfs,1));white-space:nowrap}
 #wkNear .ny{background:#1d6b38;color:#fff}
 #wkNear .nn{background:#f3e3e3;color:#8a2b2b}
-#wkNear .nx{background:transparent;color:#8a5a12;font-size:calc(15px * var(--wfs,1))}
+#wkNear .nx{background:transparent;color:#8a5a12}
+#wkNear .nd{background:#8a2b2b;color:#fff}
 .wk-cmt{border:1px solid var(--line);border-radius:11px;padding:9px 11px;margin:8px 0;background:#fbfdff}
 .wk-cmt-h{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:calc(12px * var(--wfs,1));color:var(--muted)}
 .wk-cmt-st{color:#d9a406;letter-spacing:2px;font-size:calc(13px * var(--wfs,1))}
@@ -1080,7 +1081,7 @@ function showSheet(si,ui){
   var upInfo=placeInfo(u.i);
   if(upInfo && upInfo.verified!==true){
     var tu=document.createElement('span'); tu.className='tag up';
-    tu.textContent=addT('userPlace')+' · '+(upInfo.confirms||0)+'/5'+(upInfo.denies?(' · '+addT('denyTag')+' '+(upInfo.denies)):'');
+    tu.textContent=addT('userPlace')+' · '+(upInfo.confirms||0)+'/5'+(upInfo.denies?(' · '+addT('denyTag')+' '+(upInfo.denies)):'')+(upInfo.deletes?(' · '+addT('delTag')+' '+(upInfo.deletes)):'');
     meta.appendChild(tu);
   }
   if(fs.length>1){
@@ -3047,6 +3048,12 @@ function wkDenyList(){
 function wkDenyAdd(unit){
   try{ var d=wkDenyList(); d[unit]=1; localStorage.setItem('csm.deny.v1',JSON.stringify(d)) }catch(e){}
 }
+function wkDelList(){
+  try{ return JSON.parse(localStorage.getItem('csm.del.v1')||'{}') }catch(e){ return {} }
+}
+function wkDelAdd(unit){
+  try{ var d=wkDelList(); d[unit]=1; localStorage.setItem('csm.del.v1',JSON.stringify(d)) }catch(e){}
+}
 function wkCurPos(){
   if(!WKR||!WKR.steps||!WKR.steps[WKR.i]) return null;
   var st=WKR.steps[WKR.i], pts=st.pts||[];
@@ -3080,7 +3087,8 @@ function wkNearCheck(){
     if(String(pl.floor||'1')!==String(floor)) return;
     if(WK_NEAR_SEEN[u]||deny[u]) return;
     if(MINE[u]) return;                    /* this device added it: never ask it to confirm */
-    if(wkSkipList()[u]) return;             /* set aside with the × : do not ask again */
+    if(wkSkipList()[u]) return;             /* set aside with «تخطى»: do not ask again */
+    if(wkDelList()[u]) return;              /* this device asked for deletion */
     var d=Math.hypot(pl.x-p[0], pl.y-p[1]);
     if(d<th && d<bd){ bd=d; best=pl }
   });
@@ -3135,6 +3143,7 @@ function wkNearPrompt(pl){
   el.appendChild(q);
   var y=document.createElement('button'); y.className='ny'; y.textContent=addT('nearYes');
   var n=document.createElement('button'); n.className='nn'; n.textContent=addT('nearNo');
+  var d=document.createElement('button'); d.className='nd'; d.textContent=addT('nearDel');
   var x=document.createElement('button'); x.className='nx'; x.textContent=addT('nearSkipBtn');
   function done(msg){ try{ el.parentNode.removeChild(el) }catch(e){}; if(msg) wkNote(msg) }
   var SKIP=wkSkipList();
@@ -3150,8 +3159,18 @@ function wkNearPrompt(pl){
     syncSend('vote',{unit:unit,vote:'no'},function(){});
     try{ denyStart(pl) }catch(e){}
   };
+  d.onclick=function(){
+    done(addT('nearDeleted'));
+    wkDelAdd(unit);
+    syncSend('vote',{unit:unit,vote:'del'},function(res){
+      if(res&&(res.deleted===true||res.verified===true)){
+        try{ delete PLACE_BY_UNIT[unit] }catch(e){}
+        try{ syncInit() }catch(e){}
+      }
+    });
+  };
   x.onclick=function(){ wkSkipAdd(unit); done(addT('nearSkip')) };
-  el.appendChild(y); el.appendChild(n); el.appendChild(x);
+  el.appendChild(y); el.appendChild(n); el.appendChild(d); el.appendChild(x);
   var host=document.getElementById('wkRun')||document.getElementById('walk');
   if(host) host.insertBefore(el,host.firstChild.nextSibling||null);
 }
@@ -3799,7 +3818,7 @@ var ADDT={
    one:'تأكيد واحد', need1:'تأكيد واحد', needN:'{n} تأكيد', fail:'مش عارف أوصل، جرّب تاني', offline:'المزامنة مش متظبطة — الإضافة مش هتوصل',
    noPos:'مفيش مكان متسجل', userPlace:'مضاف من مستخدم', nearQ:'لتحسين الخدمة، من فضلك أكد المكان أو انفيه',
    nearYes:'أكد', nearNo:'انفي', nearSkipBtn:'تخطى', nearDenied:'تم النفي', denyTag:'نفي',
-   denyTitle:'اكتب الاسم الجديد', denyHint:'اكتب الاسم الجديد للمكان ده. لو ناس من أجهزة مختلفة كتبوا نفس الاسم، الاسم بيتغيّر للكل.', denySend:'ابعت الاسم', nearThanks:'تمام، شكرًا', nearSkip:'مش هنبعت حاجة — مش هنسألك تاني', nearVerified:'اتأكد المكان ✓',
+   denyTitle:'اكتب الاسم الجديد', denyHint:'اكتب الاسم الجديد للمكان ده. لو ناس من أجهزة مختلفة كتبوا نفس الاسم، الاسم بيتغيّر للكل.', denySend:'ابعت الاسم', nearDel:'احذف', nearDeleted:'اتبعت طلب الحذف — ٥ حذف بيشيل المكان', delTag:'حذف', nearThanks:'تمام، شكرًا', nearSkip:'مش هنبعت حاجة — مش هنسألك تاني', nearVerified:'اتأكد المكان ✓',
    fix:'صحّح المكان', fixSub:'لو المكان متسجل في غلط أو اتنقل — اقف في مكانه الصح وحدده',
    fixNow:'مكانه الحالي', fixNew:'المكان الجديد', fixFrom:'على بعد', fixSend:'أرسل التصحيح',
    fixSaved:'اتسجل التصحيح · باقي {n}', fixDone:'اتحرك المكان على الخريطة',
@@ -3823,7 +3842,7 @@ var ADDT={
    one:'one', need1:'one more confirmation', needN:'{n} more confirmations', fail:'Could not reach the server, try again', offline:'Sync is not set up — the addition will not be sent',
    noPos:'no position recorded', userPlace:'added by a user', nearQ:'To improve the map, please confirm this place or deny it',
    nearYes:'Confirm', nearNo:'Deny', nearSkipBtn:'Skip', nearDenied:'Denied', denyTag:'denies',
-   denyTitle:'Type the new name', denyHint:'Type the new name for this place. When people on different devices agree, the name changes for everyone.', denySend:'Send the name', nearThanks:'Thanks', nearSkip:'Nothing sent — we will not ask again', nearVerified:'Place confirmed ✓',
+   denyTitle:'Type the new name', denyHint:'Type the new name for this place. When people on different devices agree, the name changes for everyone.', denySend:'Send the name', nearDel:'Delete', nearDeleted:'Deletion sent — 5 deletions remove the place', delTag:'deletes', nearThanks:'Thanks', nearSkip:'Nothing sent — we will not ask again', nearVerified:'Place confirmed ✓',
    fix:'Correct the location', fixSub:'If it is in the wrong spot or moved — stand at the right spot and set it',
    fixNow:'current spot', fixNew:'new spot', fixFrom:'about', fixSend:'Send the correction',
    fixSaved:'Correction saved · {n}', fixDone:'The place moved on the map',
