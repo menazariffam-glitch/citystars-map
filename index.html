@@ -891,10 +891,10 @@ function svcName(kind){ return SVC_NAME[lang==='ar'?'ar':'en'][kind]||kind }
 function svcHitLayer(){
   if(typeof svg==='undefined'||!svg) return;
   var old=document.getElementById('svcHit'); if(old&&old.parentNode) old.parentNode.removeChild(old);
-  var g=document.createElementNS(NSV,'g'); g.setAttribute('id','svcHit');
+  var g=document.createElementNS('http://www.w3.org/2000/svg','g'); g.setAttribute('id','svcHit');
   Object.keys(SVC).forEach(function(id){
     var s=SVC[id];
-    var c=document.createElementNS(NSV,'circle');
+    var c=document.createElementNS('http://www.w3.org/2000/svg','circle');
     c.setAttribute('cx',s.x); c.setAttribute('cy',s.y); c.setAttribute('r',13);
     c.setAttribute('fill','transparent'); c.setAttribute('pointer-events','all');
     c.setAttribute('data-svc',id);
@@ -4007,7 +4007,7 @@ function mcTap(){
   }catch(e){}
   try{ wkCompassFix() }catch(e){}
 }
-try{ svcScan(); svcHitLayer() }catch(e){}
+setTimeout(function(){ try{ svcScan(); svcHitLayer() }catch(e){} },500);
 try{ document.getElementById('mapCompass').onclick=mcTap }catch(e){}
 try{ wkCompassOn() }catch(e){}   /* ask at boot; a phone that needs a gesture answers on the first tap */
 try{ setInterval(mcDraw,400); mcDraw() }catch(e){}
