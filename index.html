@@ -898,7 +898,7 @@ var ARX={
  'barn\'s':'بارنز','barns':'بارنز','glitter':'جليتر','kanawat':'قنوات','kamr watches':'كمر','kamar':'كمر',
  'h&m':'اتش اند ام','h & m':'اتش اند ام','cinnabon':'سينابون','zara':'زارا','mango':'مانجو','kfc':'كنتاكي',
  'costa coffee':'كوستا كوفي','pizza king':'بيتزا كينج','dominos':'دومينوز','dominos pizza':'دومينوز بيتزا',
- 'mori sushi':'موري سوشي','sushi bay':'سوشي باي','ozan restaurant & cafe':'اوزان','windows restaurant':'ويندوز',
+ 'shoeroom':'شوروم','bershka':'برشكا','aldo':'الدو','charles & keith':'تشارلز اند كيث','john & co':'جون اند كو','mori sushi':'موري سوشي','sushi bay':'سوشي باي','ozan restaurant & cafe':'اوزان','windows restaurant':'ويندوز',
  '3rd place coffee':'ثيرد بليس','indira indian restaurant':'انديرا','funny sweet':'فاني سويت','al nile':'النيل'
 };
 var TRA=[['sh','ش'],['ch','تش'],['th','ث'],['ph','ف'],['kh','خ'],['gh','غ'],['ck','ك'],['qu','كو'],
@@ -914,6 +914,20 @@ function trWord(w){
     out+=hit;
   }
   return out;
+}
+function hitName(n,q){
+  if(!q) return true;
+  var a=norm(n);
+  if(a.indexOf(q)>=0) return true;
+  var b=norm(arAlias(n));
+  if(b.indexOf(q)>=0) return true;
+  var qs=q.replace(/ /g,'');
+  if(!qs) return false;
+  if(a.replace(/ /g,'').indexOf(qs)>=0 || b.replace(/ /g,'').indexOf(qs)>=0) return true;
+  var qc=qs.replace(/(.)\1+/g,'$1');
+  var ac=a.replace(/ /g,'').replace(/(.)\1+/g,'$1');
+  var bc=b.replace(/ /g,'').replace(/(.)\1+/g,'$1');
+  return !!qc && (ac.indexOf(qc)>=0 || bc.indexOf(qc)>=0);
 }
 function arAlias(name){
   var low=(name||'').toLowerCase().replace(/\s+/g,' ').trim();
@@ -1377,7 +1391,7 @@ function wkPickLandmark(cb,title){
       list.appendChild(group((lang==='ar'?'البوابات والمصاعد':'Gates & lifts')+' · '+ml.length));
       ml.forEach(function(l){ list.appendChild(row(l,true)) });
     }
-    var ms=shops.filter(function(s){ return !q || norm(s.n).indexOf(q)>=0 });
+    var ms=shops.filter(function(s){ return !q || hitName(s.n,q) });
     if(ms.length){
       list.appendChild(group((lang==='ar'?'المحلات':'Shops')+' · '+ms.length));
       var cap=q?60:40;
@@ -1413,7 +1427,7 @@ function wkPickStore(cb){
     var q=norm(txt||''), shown=0;
     for(var i=0;i<items.length && shown<60;i++){
       var it=items[i];
-      if(q && norm(it.n).indexOf(q)<0) continue;
+      if(q && !hitName(it.n,q)) continue;
       shown++;
       var bt=document.createElement('button'); bt.className='wk-item';
       bt.innerHTML='<span class="ic">&#9632;</span><span dir="auto">'+it.n+'</span><span class="fl">'+floorTag('1')+'</span>';
@@ -1559,7 +1573,7 @@ function wkPickPlace(opts){
       : 'Walking routes cover floor 1 only for now. Pick a shop here and we will show you where it is.'));
     var q=norm(inp.value||''), shown=0, cap=q?80:60;
     for(var i=0;i<items.length && shown<cap;i++){
-      if(q && norm(items[i].n).indexOf(q)<0) continue;
+      if(q && !hitName(items[i].n,q)) continue;
       shown++; list.appendChild(shopRow(items[i],true));
     }
     if(items.length>shown){
@@ -1572,7 +1586,7 @@ function wkPickPlace(opts){
     var mg=gates.filter(function(l){ return norm(l.ar).indexOf(q)>=0 || norm(l.k).indexOf(q)>=0 });
     var ml=lifts.filter(function(l){ return norm(l.ar).indexOf(q)>=0 || norm(l.k).indexOf(q)>=0 });
     var mp=parks.filter(function(k){ return norm(flabel(k)).indexOf(q)>=0 || norm(fshort(k)).indexOf(q)>=0 });
-    var ms=allShops.filter(function(it){ return norm(it.n).indexOf(q)>=0 });
+    var ms=allShops.filter(function(it){ return hitName(it.n,q) });
     if(mg.length){ list.appendChild(head((lang==='ar'?'البوابات':'Gates')+' · '+mg.length));
       mg.forEach(function(l){ list.appendChild(row({icon:'&#9679;',name:(lang==='ar'?l.ar:l.k),on:function(){ pickLand(l) }})) }) }
     if(ml.length){ list.appendChild(head((lang==='ar'?'الأسانسير':'Lifts')+' · '+ml.length));
