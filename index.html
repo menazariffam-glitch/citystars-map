@@ -178,6 +178,7 @@ body.walkOpen #mapwrap{margin-bottom:calc(var(--walkh,30vh) + 6px)}
 .wk-arrowbox{width:56px;height:56px;flex:0 0 auto;border-radius:50%;background:#eef5fa;
   display:flex;align-items:center;justify-content:center;position:relative}
 .wk-arrowbox svg{width:40px;height:40px;transition:transform .18s ease-out}
+.wk-arrowbox{cursor:pointer}
 .wk-arrowbox small{position:absolute;bottom:-15px;left:-8px;right:-8px;text-align:center;font-size:9.5px;color:var(--muted);white-space:nowrap}
 .wk-now{flex:1;min-width:0}
 .wk-turn{font-size:17px;font-weight:800;line-height:1.3}
@@ -407,7 +408,7 @@ body.walkRun main{background:linear-gradient(180deg,#fdf3dc 0%,#f8ecd2 100%)}
 
   <div id="wkRun" hidden>
     <div class="wk-top">
-      <div class="wk-arrowbox">
+      <div class="wk-arrowbox" id="wkArrowBox" role="button" title="البوصلة">
         <svg id="wkArrow" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 5 L39 33 L24 26 L9 33 Z" fill="#0e78a8"/></svg>
         <small id="wkArrowLbl">قدامك</small>
       </div>
@@ -1874,6 +1875,7 @@ function wkSetLoc(p, facing, name){
   wkLoc={p:p,facing:facing,name:name||''};
   wkF0=(facing===null?null:facing);
   if(wkAbs!==null && facing!==null) wkCal=((facing-wkAbs)%360+360)%360;
+  else if(wkRel!==null && facing!==null){ wkRelZero=wkRel; wkRelZeroBrg=facing }
   wkFrom={name:name||wt('myLoc'),p:p,loc:true};
   var f=$('#wkFrom'); if(f){ f.textContent=wkFrom.name; f.className='wk-pick' }
   wkReady();
@@ -1981,26 +1983,70 @@ function wkLocFlow(){
 /* ---------- compass ---------- */
 var wkAbs=null, wkCal=0, wkF0=null;
 var wkHeadAt=0, wkHeadSm=null, wkLastDraw=0, wkOriCnt=0, wkOriAbsCnt=0, wkPermState='unknown', wkHist=[], wkRouteStart=0;
+/* relative-orientation track (Android Chrome often gives this only): the heading is
+   used with a manual zero taken when the walker aligns once, so the arrow still
+   turns with him instead of the app claiming there is no compass. */
+var wkRelS=null, wkRel=null, wkRelAt=0, wkRelZero=null, wkRelZeroBrg=null, wkOriRelCnt=0, wkRHist=[];
+function wkNeedPerm(){ return !!(window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission==='function') }
+function wkIsAndroid(){ return /Android/i.test(navigator.userAgent||'') }
+/* Heading from the full orientation, not from alpha alone: alpha is the compass
+   reading only while the phone lies flat. Held upright, the way people actually walk
+   with it, alpha stops tracking where they face, which is why the arrow pointed the
+   wrong way. Build the rotation matrix, take the phone's own forward axis (top of the
+   phone when flat, back of the phone when upright) and project it on the ground. */
+function wkHeadFromOrient(a,b,g){
+  if(a===null||a===undefined||isNaN(a)) return null;
+  b=(b===null||b===undefined||isNaN(b))?0:b;
+  g=(g===null||g===undefined||isNaN(g))?0:g;
+  var A=a*Math.PI/180,B=b*Math.PI/180,G=g*Math.PI/180;
+  var cA=Math.cos(A),sA=Math.sin(A),cB=Math.cos(B),sB=Math.sin(B),cG=Math.cos(G),sG=Math.sin(G);
+  var yE=-cB*sA, yN=cA*cB;
+  var zE=-(cG*sA*sB+cA*sG), zN=-(sA*sG-cA*cG*sB);
+  var hy=Math.hypot(yE,yN), hz=Math.hypot(zE,zN);
+  var E,N;
+  if(hz>hy){ E=zE; N=zN } else { E=yE; N=yN }
+  if(Math.hypot(E,N)<0.08) return null;
+  return ((Math.atan2(E,N)*180/Math.PI)%360+360)%360;
+}
 function wkOnOrient(e){
-  wkOriCnt++;
-  var h=null;
+  var h=null, rl=null;
   if(typeof e.webkitCompassHeading==='number' && !isNaN(e.webkitCompassHeading)) h=((e.webkitCompassHeading%360)+360)%360;
-  else if(e.absolute && typeof e.alpha==='number') h=((360-e.alpha)%360+360)%360;
-  if(h===null) return;
-  wkOriAbsCnt++;
-  if(wkHeadSm===null) wkHeadSm=h;
-  else {
-    var d=((h-wkHeadSm+540)%360)-180;
-    if(Math.abs(d)<0.4) d=0;
-    wkHeadSm=((wkHeadSm+d*0.35)%360+360)%360;
-  }
-  wkAbs=wkHeadSm; wkHeadAt=Date.now(); wkHead=wkHeadSm;
-  wkHist.push({h:wkHeadSm,t:Date.now()}); if(wkHist.length>24) wkHist.shift();
+  else if(typeof e.alpha==='number' && e.alpha!==null && !isNaN(e.alpha)){
+    var hv=wkHeadFromOrient(e.alpha, e.beta, e.gamma);
+    if(hv===null) return;
+    if(e.absolute) h=hv; else rl=hv;
+  } else return;
+  /* only an event that actually carries an angle counts as a reading: some browsers
+     fire one empty orientation event at startup, which must not read as "the phone
+     sends motion but no direction". */
+  wkOriCnt++;
+  if(h!==null){
+    wkOriAbsCnt++;
+    if(wkHeadSm===null) wkHeadSm=h;
+    else {
+      var d=((h-wkHeadSm+540)%360)-180;
+      if(Math.abs(d)<0.4) d=0;
+      wkHeadSm=((wkHeadSm+d*0.35)%360+360)%360;
+    }
+    wkAbs=wkHeadSm; wkHeadAt=Date.now(); wkHead=wkHeadSm;
+    wkHist.push({h:wkHeadSm,t:Date.now()}); if(wkHist.length>24) wkHist.shift();
+  } else if(rl!==null){
+    wkOriRelCnt++;
+    if(wkRelS===null) wkRelS=rl;
+    else {
+      var d2=((rl-wkRelS+540)%360)-180;
+      if(Math.abs(d2)<0.4) d2=0;
+      wkRelS=((wkRelS+d2*0.35)%360+360)%360;
+    }
+    wkRel=wkRelS; wkRelAt=Date.now(); wkHead=wkRelS;
+    wkRHist.push({h:wkRelS,t:Date.now()}); if(wkRHist.length>24) wkRHist.shift();
+  } else return;
   wkArrow();
   if(Date.now()-(wkLastDraw||0)>250){ wkLastDraw=Date.now(); try{ wkDraw() }catch(e){} }
   try{ wkWrongCheck() }catch(e){}
 }
 function wkHeadLive(){ return wkAbs!==null && (Date.now()-wkHeadAt)<6000 }
+function wkRelLive(){ return wkRel!==null && (Date.now()-wkRelAt)<6000 }
 function wkCompassOn(){
   if(wkListening) return;
   wkListening=true;
@@ -2011,11 +2057,14 @@ function wkCompassOn(){
       wkPermState=(r==='granted')?'granted':'denied';
       if(r!=='granted') wkListening=false;
       try{ wkCStatUpdate() }catch(e){}
-    }).catch(function(){ wkPermState='denied'; try{ wkCStatUpdate() }catch(e){} }); }catch(e){ wkPermState='denied' }
+    }).catch(function(){ try{ wkCStatUpdate() }catch(e){} }); }catch(e){}
   }
 }
 function wkFacing(){
   if(wkHeadLive()) return ((wkAbs+wkCal)%360+360)%360;
+  /* relative-only phone, already aligned once: rotate with him from the zero */
+  if(wkRelLive() && wkRelZero!==null && wkRelZeroBrg!==null)
+    return ((wkRelZeroBrg + (wkRel - wkRelZero))%360+360)%360;
   if(wkF0!==null){
     if(WKR && WKR.i>0) return WKR.steps[WKR.i].bearing;
     return wkF0;
@@ -2029,21 +2078,26 @@ function wkArrow(){
   if(f!==null) rot=((s.bearing-f+540)%360)-180;
   el.style.transform='rotate('+rot.toFixed(1)+'deg)';
   var a=Math.abs(rot);
-  if(f===null){ el.style.transform='rotate(0deg)'; lbl.textContent=(lang==='ar'?'مفيش بوصلة':'no compass'); return }
+  if(f===null){ el.style.transform='rotate(0deg)';
+    lbl.textContent=(wkRel!==null||wkAbs!==null)?wt('align'):(lang==='ar'?'مفيش بوصلة':'no compass'); return }
   if(a<18) lbl.textContent=wt('fwd');
   else if(a>150) lbl.textContent=(lang==='ar'?'لف ورا':'turn around');
   else lbl.textContent=(rot>0?wt('turnR'):wt('turnL'))+' '+Math.round(a)+'°';
 }
 function wkAlign(){
   if(!WKR) return;
+  var brg=WKR.steps[WKR.i].bearing;
   if(wkAbs!==null){
-    wkCal=((WKR.steps[WKR.i].bearing-wkAbs)%360+360)%360;
+    wkCal=((brg-wkAbs)%360+360)%360;
     wkNote(lang==='ar'?'تمام، البوصلة مظبوطة':'Compass aligned');
+  } else if(wkRel!==null){
+    wkRelZero=wkRel; wkRelZeroBrg=brg; wkF0=brg;
+    wkNote(lang==='ar'?'تمام، البوصلة مظبوطة على اتجاهك':'Aligned to your direction');
   } else {
-    wkF0=WKR.steps[WKR.i].bearing;
+    wkF0=brg;
     wkNote(lang==='ar'?'تمام، السهم هيبقى في اتجاه المشي':'Arrow now points along the route');
   }
-  wkCompassOn(); wkArrow();
+  wkCompassOn(); wkArrow(); try{ wkCStatUpdate() }catch(e){}
 }
 
 /* ---------- steps counting ---------- */
@@ -2224,6 +2278,7 @@ function wkOpen(){
   $('#walkBtn').classList.add('on');
   document.body.classList.remove('sheetOpen');
   wkFrom=null; wkTo=null; WKR=null; wkLoc=null; wkF0=null; wkCal=0;
+  wkRelZero=null; wkRelZeroBrg=null;
   $('#wkFrom').textContent=wt('pickFrom'); $('#wkFrom').className='wk-pick empty';
   $('#wkTo').textContent=wt('pickTo'); $('#wkTo').className='wk-pick empty';
   $('#wkSetup').hidden=false; $('#wkRun').hidden=true;
@@ -2248,6 +2303,7 @@ function wkClose(){
 $('#walkBtn').onclick=function(){ if(document.body.classList.contains('walkOpen')) wkClose(); else wkOpen() };
 $('#wkClose').onclick=wkClose;
 $('#wkCStat').onclick=function(){ wkCompassFix() };
+(function(){ var ab=$('#wkArrowBox'); if(ab) ab.onclick=function(){ wkCompassFix() } })();
 
 $('#wkFrom').onclick=function(){ wkPickPlace({title:wt('pickFrom'),onPick:function(v){ wkFrom=v; $('#wkFrom').textContent=v.name; $('#wkFrom').className='wk-pick'; wkReady() }}) };
 $('#wkTo').onclick=function(){ wkPickPlace({title:wt('pickTo'),onPick:function(v){ wkTo=v; $('#wkTo').textContent=v.name; $('#wkTo').className='wk-pick'; wkReady() }}) };
@@ -2266,7 +2322,7 @@ function wkStart(){
   if(!(wkFrom&&wkTo)) return;
   try{ wkAutoSteps(true) }catch(e){}
   try{ wkWrongWatch(true) }catch(e){}
-  wkRouteStart=Date.now(); wkOriCnt=0; wkOriAbsCnt=0; wkHist=[]; wkCStatUpdate();
+  wkRouteStart=Date.now(); wkOriCnt=0; wkOriAbsCnt=0; wkHist=[]; wkOriRelCnt=0; wkRHist=[]; wkCStatUpdate();
   var r=wkBuild(wkFrom,wkTo);
   if(!r){ wkNote(lang==='ar'?'مش لاقي مسار بين النقطتين':'No route found'); return }
   WKR=r;
@@ -2758,27 +2814,54 @@ catInit();
 var WKC={
  ar:{ok:'البوصلة شغالة', wait:'البوصلة بتشتغل…',
    inapp:'البوصلة: افتح اللينك في كروم', denied:'البوصلة: الصلاحية مرفوضة — اضغط للإصلاح',
-   blocked:'البوصلة: المتصفح مش بيدي الحركة — اضغط للإصلاح', noabs:'البوصلة: الموبايل مفيش فيه بوصلة — اضغط',
+   blocked:'البوصلة: مفيش قراءة حركة — اضغط', noabs:'البوصلة: الموبايل مش بيبعت اتجاه — اضغط',
+   rel:'البوصلة نسبية: اضغط وانت في اتجاه المسار',
    unstable:'البوصلة: مش ثابتة — اضغط للمعايرة'},
  en:{ok:'Compass working', wait:'Starting the compass…',
    inapp:'Compass: open the link in Chrome', denied:'Compass: permission denied — tap to fix',
-   blocked:'Compass: the browser is not sending motion — tap to fix', noabs:'Compass: no magnetometer on this phone — tap',
+   blocked:'Compass: no motion readings — tap', noabs:'Compass: the phone sends no direction — tap',
+   rel:'Compass is relative: tap while facing the route',
    unstable:'Compass: unstable — tap to calibrate'}
 };
 function wkInApp(){ return /Telegram|FBAN|FBAV|Instagram|Line\/|Twitter/i.test(navigator.userAgent||'') }
-function wkHeadSpread(){
-  var now=Date.now(), hs=wkHist.filter(function(x){ return now-x.t<2500 });
-  if(hs.length<3) return 0;
-  var sx=0, sy=0;
-  hs.forEach(function(x){ var r=x.h*Math.PI/180; sx+=Math.cos(r); sy+=Math.sin(r) });
-  var n=hs.length, R=Math.hypot(sx/n, sy/n);
-  return Math.acos(Math.max(-1,Math.min(1,R)))*180/Math.PI;
+/* A spread over a time window cannot tell a wobbling magnetometer from a real turn:
+   both sweep a wide arc. Wobble is movement that goes nowhere, so compare how far the
+   heading travelled with how far it actually ended up, and count reversals. */
+function wkHeadJit(rel){
+  var now=Date.now(), src=rel?wkRHist:wkHist;
+  var hs=src.filter(function(x){ return now-x.t<2500 });
+  if(hs.length<6) return {a:0,n:0,rev:0};
+  var A=0, rev=0, prev=0;
+  for(var i=1;i<hs.length;i++){
+    var d=((hs[i].h-hs[i-1].h+540)%360)-180;
+    A+=Math.abs(d);
+    if(Math.abs(d)>1.2){ var sg=d>0?1:-1; if(prev && sg!==prev) rev++; prev=sg }
+  }
+  var N=Math.abs(((hs[hs.length-1].h-hs[0].h+540)%360)-180);
+  return {a:A,n:N,rev:rev};
+}
+function wkHeadUnstable(rel){
+  var j=wkHeadJit(rel);
+  return (j.a>30 && (j.rev>=3 || j.n<j.a*0.5));
+}
+function wkHeadStab(rel){
+  var j=wkHeadJit(rel);
+  if(j.a<5) return 100;
+  return Math.max(0,Math.min(100,Math.round(100*j.n/j.a)));
 }
 function wkCState(){
   var now=Date.now();
-  if(wkOriAbsCnt>0) return (wkHeadSpread()>35)?'unstable':'ok';
+  if(wkOriAbsCnt>0){
+    if(!wkHeadLive() && now-wkHeadAt>4000) return 'blocked';   /* readings stopped: do not keep an arrow on a frozen heading */
+    return wkHeadUnstable(false)?'unstable':'ok';
+  }
+  if(wkOriRelCnt>0){
+    if(!wkRelLive() && now-wkRelAt>4000) return 'blocked';
+    if(wkRelZero===null) return 'rel';
+    return wkHeadUnstable(true)?'unstable':'ok';
+  }
   if(wkInApp()) return 'inapp';
-  if(wkPermState==='denied') return 'denied';
+  if(wkNeedPerm() && wkPermState==='denied') return 'denied';
   if(wkOriCnt>0) return 'noabs';
   if(wkRouteStart && now-wkRouteStart>2500) return 'blocked';
   return 'wait';
@@ -2794,16 +2877,17 @@ function wkCStatUpdate(){
 function wkCompassFix(){
   var st=wkCState(), ar=(lang==='ar'), b=document.createElement('div');
   var p=document.createElement('div'); p.className='wk-note'; p.style.margin='0 0 10px'; p.style.whiteSpace='normal';
-  if(st==='inapp') p.textContent=ar?'انت فاتح اللينك جوه متصفح تطبيق (تليجرام أو فيسبوك)، وده مش بيسمح للصفحة تقرا البوصلة. افتح نفس اللينك في كروم.':'You opened the link inside an app browser (Telegram or Facebook), which does not give the page the compass. Open the same link in Chrome.';
-  else if(st==='denied') p.textContent=ar?'الصلاحية مرفوضة. دوس «اسمح بالحركة» وسيب الإذن يظهر. لو مش ظهر تاني، من الآيفون: الإعدادات ← Safari ← حركة واتجاه ← اسمح.':'Permission is denied. Tap "Allow motion" and accept the prompt. If it does not appear again, on iPhone: Settings → Safari → Motion & Orientation Access → allow.';
-  else if(st==='blocked') p.textContent=ar?'كروم مش بيبعت قراءة الحركة للصفحة. من كروم: دوس علامة القفل جنب اللينك ← الأذونات ← الحركة والميل ← اسمح، وبعدين جرّب تاني.':'Chrome is not sending motion readings to this page. In Chrome: tap the lock next to the address → Permissions → Motion and orientation → Allow, then try again.';
-  else if(st==='noabs') p.textContent=ar?'الموبايل بيبعت حركة بس من غير بوصلة (مفيش مغناطيس، أو المتصفح مش بيوفرها). اقف في اتجاه المسار ودوس «ظبّط البوصلة» والسهم هيمشي على اتجاه المسار.':'The phone sends motion but no compass heading (no magnetometer, or the browser does not expose it). Stand facing along the route and tap "Align compass"; the arrow will follow the route direction.';
+  if(st==='inapp') p.textContent=ar?'انت فاتح اللينك جوه متصفح تطبيق (تليجرام أو فيسبوك)، وده مش بيسمح للصفحة تقرا الحركة. افتح نفس اللينك في كروم.':'You opened the link inside an app browser (Telegram or Facebook), which does not give the page motion readings. Open the same link in Chrome.';
+  else if(st==='denied') p.textContent=ar?'الصلاحية مرفوضة. دوس «اسمح بالحركة» وسيب الإذن يظهر. لو مش ظهر تاني: الإعدادات ← Safari ← حركة واتجاه ← اسمح.':'Permission is denied. Tap "Allow motion" and accept the prompt. If it does not appear again: Settings → Safari → Motion & Orientation Access → allow.';
+  else if(st==='blocked') p.textContent=ar?'الصفحة مش بتستقبل قراءة حركة خالص. اقفل التاب وافتح اللينك تاني من كروم. لو لسه مفيش، اقفل كروم كله وافتحه من جديد.':'The page is getting no motion readings at all. Close the tab and open the link again in Chrome. If it stays empty, close Chrome completely and reopen it.';
+  else if(st==='rel') p.textContent=ar?'موبايلك بيبعت حركة واتجاه نسبي بس، مش اتجاه مطلق (زي ما بيحصل في كروم على أندرويد). فمحتاجين نقطة بداية: اقف وانت في اتجاه المشي — نفس اتجاه أول خط في المسار — ودوس «ظبّط البوصلة». بعد كده السهم هيلف معاك لوحد ما تلف. لو حسيت السهم بدأ يلف لوحده، ظبّطه تاني.':'Your phone sends motion with a relative direction only, not an absolute heading (that is normal in Chrome on Android). It needs one starting point: stand facing the way the route goes, then tap "Align compass". After that the arrow turns with you. If it starts drifting, align again.';
+  else if(st==='noabs') p.textContent=ar?'الموبايل بيبعت حركة بس من غير زاوية اتجاه. اقف في اتجاه المسار ودوس «ظبّط البوصلة» والسهم هيمشي معاك.':'The phone sends motion but no direction angle. Stand facing along the route and tap "Align compass"; the arrow will follow you.';
   else if(st==='unstable') p.textContent=ar?'البوصلة بتقرا بس مش ثابتة. حرّك الموبايل في الهوا على شكل ٨ مرتين، وبعدين دوس «ظبّط البوصلة».':'The compass reads but wobbles. Move the phone in a figure-8 twice, then tap "Align compass".';
-  else p.textContent=ar?'البوصلة شغالة وثابتة.':'The compass is working and stable.';
+  else p.textContent=ar?'البوصلة شغالة. لو السهم مش في اتجاهك، اقف باصص ناحية المشي ودوس «ظبّط البوصلة».':'The compass is working. If the arrow does not match the way you are facing, stand facing the route and tap "Align compass".';
   b.appendChild(p);
   if(st==='unstable'||st==='ok'){
     var m=document.createElement('div'); m.className='wk-hint';
-    m.textContent=(ar?'ثبات البوصلة: ':'heading stability: ')+Math.round(100-Math.min(100,wkHeadSpread()*3))+'%';
+    m.textContent=(ar?'ثبات البوصلة: ':'heading stability: ')+wkHeadStab(wkOriAbsCnt===0)+'%';
     b.appendChild(m);
   }
   function addBtn(txt,fn){
@@ -2811,11 +2895,11 @@ function wkCompassFix(){
     x.onclick=function(){ wkModalClose(); try{ fn() }catch(e){} };
     b.appendChild(x);
   }
-  if(st==='denied'||st==='blocked') addBtn(ar?'اسمح بالحركة وجرّب تاني':'Allow motion and retry',function(){
-    wkListening=false; wkPermState='unknown'; wkOriCnt=0; wkOriAbsCnt=0; wkCompassOn();
+  if(st==='denied'||st==='blocked') addBtn(st==='denied'?(ar?'اسمح بالحركة وجرّب تاني':'Allow motion and retry'):(ar?'جرّب تاني':'Try again'),function(){
+    wkListening=false; wkPermState='unknown'; wkOriCnt=0; wkOriAbsCnt=0; wkOriRelCnt=0; wkHist=[]; wkRHist=[]; wkCompassOn();
     setTimeout(function(){ wkCStatUpdate() },1500);
   });
-  if(st==='unstable'||st==='noabs'||st==='ok') addBtn(wt('align'),function(){ wkAlign(); setTimeout(wkCStatUpdate,300) });
+  if(st==='unstable'||st==='rel'||st==='noabs'||st==='ok') addBtn(wt('align'),function(){ wkAlign(); setTimeout(wkCStatUpdate,300) });
   if(st==='unstable') addBtn(ar?'شوف الثبات دلوقتي':'Check stability now',function(){ wkCompassFix() });
   wkModal(ar?'البوصلة':'Compass', b);
 }
