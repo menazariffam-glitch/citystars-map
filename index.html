@@ -2750,13 +2750,14 @@ $('#wkDone').onclick=function(){
 
 /* ---------- community corrections (Google Sheet + Apps Script) ---------- */
 var MAP_API='https://script.google.com/macros/s/AKfycbzPpTTsLhLgrSMXOrDMREQUVlKF2iKYhlvLqwRA25ENMGGt5d9tlZACguJFe6znSMbC/exec';   // deployed Apps Script (map-sync.gs)
-var SYNC={url:'',dev:'',over:{},thr:2};
+var SYNC={url:'',dev:'',over:{},thr:2,avg:null};
 try{
   var _sj=JSON.parse(localStorage.getItem('csm.sync.v1')||'{}');
   if(_sj.url) SYNC.url=_sj.url;
   if(_sj.dev) SYNC.dev=_sj.dev;
   if(_sj.over) SYNC.over=_sj.over;
   if(_sj.thr) SYNC.thr=_sj.thr;
+  if(_sj.avg!=null) SYNC.avg=_sj.avg;
 }catch(e){}
 if(MAP_API && !SYNC.url) SYNC.url=MAP_API;
 if(!SYNC.dev) SYNC.dev='d'+Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
@@ -2797,6 +2798,8 @@ function syncInit(){
              (j&&j.config&&typeof j.config.threshold==='number')?j.config.threshold:
              (j&&j.settings&&typeof j.settings.threshold==='number')?j.settings.threshold:null;
       if(th){ SYNC.thr=th; syncSave() }
+      var av=(j&&typeof j.avg==='number')?j.avg:(j&&j.config&&typeof j.config.avg==='number')?j.config.avg:null;
+      if(av!==null){ SYNC.avg=av; syncSave() }
     }catch(e){}
     if(j&&j.places){ var np=placesApply(j.places); if(np) wkNote(lang==='ar'?'الخريطة اتحدّثت ('+np+')':'Map updated ('+np+')') }
   }).catch(function(){});
@@ -3657,6 +3660,8 @@ var SETT={
    steps:'عدّاد الخطوات', auto:'العدّ التلقائي', on:'شغال', off:'مقفول', src:'المصدر: ', raw:'خطوات الموبايل: ',
    lang:'اللغة', share:'مشاركة موقعي', shareSub:'ابعت رسالة فيها اسم المكان اللي انت واقف عنده',
    vib:'الاهتزاز والتنبيه عند الوصول', vibOn:'شغال', vibOff:'مقفول',
+   rate:'قيّم التطبيق', rateSub:'كام نجمة تستاهل؟', ratePh:'اكتب رأيك (اختياري)', rateSend:'ابعت التقييم',
+   rateThanks:'شكرًا لتقييمك ✓', rateAvg:'متوسط التقييم: ', rateNoAvg:'لسه مفيش تقييمات',
    thr:'عدد التأكيدات المطلوبة', thrSub:'كام مستخدم مختلف لازم يأكدوا الإضافة قبل ما تظهر للكل', thrNow:'المطلوب دلوقتي: ',
    floor:'الدور الافتراضي', floorSub:'يفتح على الدور اللي اخترته آخر مرة في «انت فين؟»',
    sync:'رابط المزامنة', syncHint:'الصقه من Apps Script (آخره /exec)',
@@ -3668,6 +3673,8 @@ var SETT={
    steps:'Step counter', auto:'Auto counting', on:'on', off:'off', src:'Source: ', raw:'Phone steps: ',
    lang:'Language', share:'Share my location', shareSub:'Send a message with the place you are standing at',
    vib:'Vibrate and alert on arrival', vibOn:'on', vibOff:'off',
+   rate:'Rate the app', rateSub:'How many stars?', ratePh:'Write a comment (optional)', rateSend:'Send rating',
+   rateThanks:'Thanks for rating ✓', rateAvg:'Average rating: ', rateNoAvg:'no ratings yet',
    thr:'Confirmations needed', thrSub:'How many different users must confirm before an addition goes live', thrNow:'Currently: ',
    floor:'Default floor', floorSub:'Opens on the floor you last picked in «where are you?»',
    sync:'Sync URL', syncHint:'Paste from Apps Script (ends with /exec)',
@@ -3795,6 +3802,38 @@ function wkSettings(){
   function vLabel(){ vbtn.textContent=(WK.vib!==0)?st('vibOn'):st('vibOff') }
   vbtn.onclick=function(){ WK.vib=(WK.vib!==0)?0:1; wkSave(); vLabel() };
   vLabel(); vb.appendChild(vbtn); b.appendChild(vb);
+
+  /* 8a. rate the app */
+  var rt=setFld(st('rate'),st('rateSub'));
+  var stars=[], chosen=0;
+  var srow2=document.createElement('div'); srow2.className='wk-fsrow';
+  for(var si3=1; si3<=5; si3++){
+    (function(n){
+      var sb=document.createElement('button'); sb.className='wk-fsbtn'; sb.textContent='★';
+      sb.style.fontSize='calc(17px * var(--wfs,1))';
+      sb.onclick=function(){ chosen=n; stars.forEach(function(x,j){ x.className='wk-fsbtn'+(j<n?' on':'') }) };
+      stars.push(sb); srow2.appendChild(sb);
+    })(si3);
+  }
+  rt.appendChild(srow2);
+  var rta=document.createElement('textarea'); rta.className='wk-in'; rta.rows=2; rta.placeholder=st('ratePh');
+  rta.style.marginTop='8px'; rt.appendChild(rta);
+  var rtb=document.createElement('button'); rtb.className='wk-pick'; rtb.style.width='100%'; rtb.style.marginTop='8px'; rtb.textContent=st('rateSend');
+  var rline=document.createElement('div'); rline.className='wk-hint'; rline.style.margin='6px 0 0';
+  function avgLine(){
+    rline.textContent=(SYNC.avg==null)?st('rateNoAvg'):(st('rateAvg')+(Math.round(SYNC.avg*10)/10)+' ★');
+  }
+  avgLine();
+  rtb.onclick=function(){
+    if(!chosen){ wkNote(lang==='ar'?'اختار النجوم الأول':'Pick the stars first'); return }
+    syncSend('rate',{stars:chosen,comment:(rta.value||'').slice(0,500)},function(res){
+      if(res&&res.offline){ wkNote(lang==='ar'?'المزامنة مش متظبطة':'Sync is not set up'); return }
+      rline.textContent=st('rateThanks'); rta.value=''; chosen=0;
+      stars.forEach(function(x){ x.className='wk-fsbtn' });
+      setTimeout(avgLine,6000);
+    });
+  };
+  rt.appendChild(rtb); rt.appendChild(rline); b.appendChild(rt);
 
   /* 8b. confirmations needed */
   var th=setFld(st('thr'),st('thrSub'));
