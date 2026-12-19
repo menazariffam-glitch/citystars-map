@@ -850,22 +850,115 @@ function showSheet(si,ui){
 $('#shClose').onclick=function(){ clearSel(true) };
 
 /* ---------- search ---------- */
-function norm(s){
-  s=s.toLowerCase();
-  try{ s=s.normalize('NFD').replace(/[\u0300-\u036f]/g,'') }catch(e){}
-  return s.replace(/[\u064b-\u0652\u0670]/g,'').replace(/[^a-z0-9\u0621-\u064a]+/g,' ').replace(/\s+/g,' ').trim();
+/* ---------- Arabic aliases for brand names ---------- */
+var ARX={
+ 'max':'ماكس','starbucks':'ستاربكس','caribou coffee':'كاريبو كوفي','caribou':'كاريبو','costa':'كوستا',
+ 'dunkin donuts':'دانكن دونتس','dunkin':'دانكن','krispy kreme':'كريسبي كريم','cold stone':'كولد ستون',
+ 'papparoti':'باباروتي','la poire':'لا بوار','la poire cafe':'لا بوار كافيه','caffe casa':'كافيه كازا',
+ 'el abd patisserie':'العبد','my bakery':'ماي بيكري','mr pretzels':'مستر بريتزل','uncle fluffy':'انكل فلافي',
+ 'fuddruckers':'فد راكرز','pizza':'بيتزا','la pizza alforno':'لا بيتزا الفورنو','shogun japanese restaurant':'شوجون',
+ 'fayruz lebanese restaurant':'فيروز','maestro italian restaurant':'مايسترو','the arcade restaurant':'اركيد',
+ 'the lounge restaurant':'ذا لاونج','esplanade café restaurant':'اسبلانيد','esplanade cafe restaurant':'اسبلانيد',
+ 'esplanade lounge':'اسبلانيد لاونج','bellini cocktail lounge':'بليني','al khal egyptian restaurant':'الخال',
+ 'al rifai':'الرفاعي','abu auf':'ابو عوف','nuts hut':'نتس هت','choco nut':'شوكو نت','sugar gift':'شوجر جيفت',
+ 'nespresso':'نسبريسو','diamond cinema citystars d-box':'سينما دايموند','star corner':'ستار كورنر',
+ 'star corner deli':'ستار كورنر دلي','games 2 egypt':'جيمز ايجيبت','toy world':'توي وورلد','hamleys':'هاملز',
+ 'okaid obaibi':'اوكيدي','baby shop':'بيبي شوب','vichi kids wear':'فيتشي كيدز','cuddle cart':'كادل كارت',
+ 'candy crush':'كاندي كراش','dejavu':'ديجافو','be cleopatra':'بي كليوباترا','beesline':'بيسلاين',
+ 'flormar':'فلورمار','top face':'توب فيس','mac':'ماك','maybelline':'ميبيلين','kerastase':'كيراستاس',
+ 'seven secrets':'سفن سيكرتس','rush brush':'راش برش','swiss perfume':'سويس بيرفيوم','anfasic otour':'انفاسيك عطور',
+ 'arabian oud':'العربية للعود','hamasat fragrances':'همسات','buhajar':'بو هجر','mazaya':'مزايا','rose':'روز',
+ 'glitter':'جليتر','lazord accessories':'لازورد','parfois':'بارفوا','samsonite':'سامسونيت','delsey':'ديلسي',
+ 'clarks':'كلاركس','clarksons':'كلاركسونز','skechers':'سكيتشرز','shoeroom':'شو روم','lloyd':'لويد',
+ 'splash':'سبلاش','marks & spencer':'ماركس اند سبنسر','etam':'اتام','springfield':'سبرينجفيلد',
+ 'cortefiel':'كورتيفيل','daly dress':'دالي دريس','femi9':'فيمي','penti':'بنتي','polka':'بولكا',
+ 'la blanca':'لا بلانكا','my veil':'ماي فيل','kheyoot':'خيوط','helmy designs':'حلمي ديزاينز',
+ 'neferdidi':'نفرتيتي','us polo assn.':'يو اس بولو','eye fashion':'اي فاشون','sheffield':'شيفيلد',
+ 'concept':'كونسبت','arco':'اركو','fortune':'فورتشن','link':'لينك','sigma fit':'سيجما فيت',
+ 'lifestyles health club & spa':'لايف ستايل','decathlon':'ديكاتلون','bein sports':'بي ان سبورتس',
+ 'casio':'كاسيو','g-shock':'جي شوك','citizen':'سيتيزن','rado':'رادو','kamar watches':'كمر',
+ 'nex gold':'نيكس جولد','roby silver':'روبي سيلفر','diamond dots':'دايموند دوتس','joly optics':'جولي',
+ 'al duliman optics':'الدليمان','alpha optical':'الفا اوبتيكال','el ezaby pharmacy':'العزبي',
+ 'medicine for all':'ميديسين فور اول','seif':'سيف','seoudi':'سعودي','imtenan':'امتنان',
+ 'haier':'هاير','midea':'ميديا','lg':'ال جي','el araby':'العربي','elaraby':'العربي','samsung':'سامسونج',
+ 'huawei':'هواوي','oppo':'اوبو','vivo':'فيفو','lenovo':'لينوفو','b.tech':'بي تك','b.tech x':'بي تك',
+ 'btc exclusive':'بي تك','btc':'بي تك','techmart':'تك مارت','mobilaty':'موبيليتي','mizo phone':'ميزو فون',
+ 'dubai phone':'دبي فون','mobile outfitters':'موبايل اوتفيترز','raya':'رايا','iqos':'ايكوس','cisco':'سيسكو',
+ 'bosch':'بوش','hammer':'هامر','white light':'وايت لايت','quality hp':'كواليتي','t.hub':'تي هاب','xprs':'اكسبرس',
+ 'etisalat':'اتصالات','vodafone':'فودافون','orange':'اورنج','totalenergies':'توتال','banque misr':'بنك مصر',
+ 'banque du caire':'بنك القاهرة','cib':'سي اي بي','hsbc':'اتش اس بي سي','qnb':'كي ان بي',
+ 'national bank of egypt':'البنك الاهلي','arab african bank':'البنك العربي الافريقي',
+ 'first abu dhabi bank (fab)':'ابو ظبي الاول','attijariwafa bank':'التجاري وفا','credit agricole':'كريدي اجريكول',
+ 'suez canal bank':'قناة السويس','egypt post':'البريد المصري','national bank of kuwait (nbk)':'بنك الكويت الوطني',
+ 'food bank':'فود بانك','bait zakat':'بيت الزكاة','home centre':'هوم سنتر','istikbal':'استقبال','karaca':'كاراجا',
+ 'n house':'ان هاوس','sleep high':'سليب هاي','shorouk bookstore':'الشروق','dream2000':'دريم 2000',
+ 'souhoola':'سهولة','holiday inn cairo citystars':'هوليداي ان','intercontinental cairo citystars':'انتركونتيننتال',
+ 'citystars management & real estate consultation':'سيتي ستارز','al nas hospital':'مستشفى الناس',
+ 'schindler':'شندلر','patches':'باتشي','patchi':'باتشي','miami center':'ميامي','paradise of khan':'بارادايس اوف خان',
+ 'barn\'s':'بارنز','barns':'بارنز','glitter':'جليتر','kanawat':'قنوات','kamr watches':'كمر','kamar':'كمر',
+ 'h&m':'اتش اند ام','h & m':'اتش اند ام','cinnabon':'سينابون','zara':'زارا','mango':'مانجو','kfc':'كنتاكي',
+ 'costa coffee':'كوستا كوفي','pizza king':'بيتزا كينج','dominos':'دومينوز','dominos pizza':'دومينوز بيتزا',
+ 'mori sushi':'موري سوشي','sushi bay':'سوشي باي','ozan restaurant & cafe':'اوزان','windows restaurant':'ويندوز',
+ '3rd place coffee':'ثيرد بليس','indira indian restaurant':'انديرا','funny sweet':'فاني سويت','al nile':'النيل'
+};
+var TRA=[['sh','ش'],['ch','تش'],['th','ث'],['ph','ف'],['kh','خ'],['gh','غ'],['ck','ك'],['qu','كو'],
+         ['oo','و'],['ou','و'],['ee','ي'],['ea','ي'],['ai','اي'],['ay','اي'],['ey','ي'],['ie','ي'],
+         ['x','كس'],['c','ك'],['j','ج'],['q','ق'],['v','ف'],['y','ي'],['w','و']];
+var TRS={a:'ا',b:'ب',d:'د',e:'ي',f:'ف',g:'ج',h:'ه',i:'ي',k:'ك',l:'ل',m:'م',n:'ن',o:'و',p:'ب',r:'ر',s:'س',t:'ت',u:'و',z:'ز'};
+function trWord(w){
+  var out='';
+  for(var i=0;i<w.length;i++){
+    var two=w.substr(i,2), hit=null;
+    for(var k=0;k<TRA.length;k++){ if(two===TRA[k][0]){ hit=TRA[k][1]; i++; break } }
+    if(hit===null){ var ch=w[i]; if(TRS[ch]) hit=TRS[ch]; else if(/[0-9]/.test(ch)) hit=ch; else continue }
+    out+=hit;
+  }
+  return out;
 }
-var IDX=STORES.map(function(st,i){ return {i:i,n:norm(st.n)} });
+function arAlias(name){
+  var low=(name||'').toLowerCase().replace(/\s+/g,' ').trim();
+  if(!low) return '';
+  if(ARX[low]) return ARX[low];
+  var parts=low.split(' '), out=[];
+  parts.forEach(function(w){
+    if(!w) return;
+    if(ARX[w]) out.push(ARX[w]);
+    else if(/^[0-9]+$/.test(w)) out.push(w);
+    else out.push(trWord(w));
+  });
+  return out.join(' ');
+}
+
+function norm(s){
+  s=(s||'').toLowerCase();
+  try{ s=s.normalize('NFD').replace(/[\u0300-\u036f]/g,'') }catch(e){}
+  s=s.replace(/[\u0622\u0623\u0625\u0671]/g,'\u0627')
+     .replace(/\u0649/g,'\u064a')
+     .replace(/\u0629/g,'\u0647')
+     .replace(/\u0640/g,'')
+     .replace(/[\u064b-\u0652\u0670]/g,'');
+  s=s.replace(/[\u0660-\u0669]/g,function(d){ return String.fromCharCode(d.charCodeAt(0)-1632+48) });
+  s=s.replace(/[^a-z0-9\u0621-\u064a]+/g,' ').replace(/\s+/g,' ').trim();
+  return s.split(' ').map(function(t){ return (t.length>3 && t.indexOf('\u0627\u0644')===0) ? t.slice(2) : t }).join(' ');
+}
+var IDX=STORES.map(function(st,i){ return {i:i,n:norm(st.n),a:norm(arAlias(st.n))} });
+function sScore(t,nq,toks,minSub){
+  if(!t) return 0;
+  if(t===nq) return 100;
+  if(t.indexOf(nq)===0) return 80;
+  if(t.indexOf(' '+nq)>-1) return 60;
+  if(nq.length>=minSub && t.indexOf(nq)>-1) return 40;
+  if(toks.length>1 && toks.every(function(x){return t.indexOf(x)>-1})) return 22;
+  return 0;
+}
 function search(text){
   var nq=norm(text); if(!nq) return [];
   var toks=nq.split(' '), out=[];
   for(var k=0;k<IDX.length;k++){
-    var it=IDX[k], s=0;
-    if(it.n===nq) s=100;
-    else if(it.n.indexOf(nq)===0) s=80;
-    else if(it.n.indexOf(' '+nq)>-1) s=60;
-    else if(nq.length>=4 && it.n.indexOf(nq)>-1) s=40;
-    else if(toks.length>1 && toks.every(function(t){return it.n.indexOf(t)>-1})) s=22;
+    var it=IDX[k];
+    var s=sScore(it.n,nq,toks,4);
+    var sa=sScore(it.a,nq,toks,3);
+    if(sa>s) s=Math.max(0,sa-4);
     if(s) out.push([s,k]);
   }
   out.sort(function(a,b){ return b[0]-a[0] || STORES[a[1]].n.length-STORES[b[1]].n.length });
@@ -873,7 +966,8 @@ function search(text){
   CATS.forEach(function(c){
     if(c.id==='near') return;
     var nm=norm((c.ar||'')+' '+(c.en||''));
-    if(nm.indexOf(nq)>-1){
+    var sy=norm((c.syn||[]).join(' '));
+    if(nm.indexOf(nq)>-1 || (sy && sy.indexOf(nq)>-1)){
       STORES.forEach(function(st,si){ if(CATOF[si]===c.id && base.indexOf(si)<0) base.push(si) });
     }
   });
@@ -2396,6 +2490,25 @@ var CATS=[
  {id:'optic', ar:'نظارات', en:'Optics', kw:['optic','optics','eyewear','sunglasses','نظار']},
  {id:'telecom', ar:'اتصالات', en:'Telecom', kw:['vodafone','orange','etisalat','telecom','اتصالات']}
 ];
+var CATSYN={
+ food:['قهوة','كافيه','مطعم','مطاعم','أكل','اكل','غدا','عشاء','فطار','حلويات','كشري','سوشي','برجر','وجبات','مشروبات'],
+ atm:['صراف','ماكينة','فلوس','كاش','atm'],
+ mobile:['إلكترونيات','الكترونيات','موبايل','موبايلات','تليفون','هواتف','كمبيوتر','لابتوب'],
+ fashion:['هدوم','لبس','ملابس','أزياء','تيشيرت'],
+ shoes:['جزمة','جزم','أحذية','شنط','حقائب','حقيبة'],
+ beauty:['عطر','عطور','مكياج','ميك اب','تجميل','كوافير','حلاقة'],
+ jewel:['ذهب','مجوهرات','ساعات','فضة','ألماس'],
+ pharmacy:['صيدلية','صيدليات','دواء','أدوية','فارما'],
+ market:['سوبر ماركت','سوبرماركت','بقالة','هايبر','ماركت'],
+ bank:['بنك','بنوك','صرافة'],
+ kids:['أطفال','اطفال','لعب','ألعاب','العاب','بيبي'],
+ sport:['رياضة','جيم','ملاعب'],
+ home:['منزل','أثاث','اثاث','مكتبة','كتب','قرطاسية'],
+ fun:['سينما','ترفيه','لعب','فيلم'],
+ optic:['نظارة','نظارات','شمسية','عدسات'],
+ telecom:['اتصالات','خطوط','شريحة','انترنت']
+};
+CATS.forEach(function(c){ if(CATSYN[c.id]) c.syn=CATSYN[c.id] });
 var CATOF={}, activeCat=null;
 function catHas(n,k){
   if(/[A-Za-z]/.test(k)){
