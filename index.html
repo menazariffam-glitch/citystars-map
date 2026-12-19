@@ -60,6 +60,11 @@ body.walkOpen .cats{display:none}
   border-bottom:1px solid var(--line);box-shadow:0 14px 26px rgba(11,22,32,.13);
   max-height:min(56vh,460px);overflow:auto;-webkit-overflow-scrolling:touch;display:none;z-index:45}
 #results.on{display:block}
+.refrow{display:flex;align-items:center;gap:8px;width:100%;text-align:start;padding:10px 14px;
+  background:#eef6fb;border-bottom:1px solid #d7e6f0;color:var(--navy);font-size:12.5px}
+.refrow .rl{color:var(--muted);font-weight:600;white-space:nowrap}
+.refrow .rv{font-weight:800;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.refrow .rc{flex:0 0 auto;background:var(--navy);color:#fff;border-radius:9px;padding:5px 9px;font-size:11.5px;font-weight:700}
 .rcount{position:sticky;top:0;background:#f7fafc;border-bottom:1px solid var(--line);
   font-size:11.5px;color:var(--muted);padding:7px 14px;z-index:1}
 .ritem{display:flex;align-items:center;gap:10px;width:100%;text-align:start;padding:11px 14px;
@@ -812,7 +817,7 @@ function select(si,ui){
            : {x:b.x,y:b.y,x2:b.x+b.width,y2:b.y+b.height};
   });
   svg.classList.add('hasSel');
-  pill.textContent=st.n;
+  pill.textContent=dsp(st.n);
   pill.classList.add('on');
   selBox=box;
   showSheet(si,ui);
@@ -836,7 +841,7 @@ function storeFloors(st){
 }
 function showSheet(si,ui){
   var st=STORES[si], u=st.u[ui]||null, fs=storeFloors(st);
-  $('#shName').textContent=st.n;
+  $('#shName').textContent=dsp(st.n);
   var meta=$('#shMeta'); meta.innerHTML='';
   var fl=$('#shFloors'); fl.innerHTML='';
   if(!u || !u.f){
@@ -941,6 +946,7 @@ function hitName(n,q){
   if(a.indexOf(q)>=0) return true;
   var b=norm(arAlias(n));
   if(b.indexOf(q)>=0) return true;
+  if(norm(arName(n)).indexOf(q)>=0) return true;
   var qs=q.replace(/ /g,'');
   if(!qs) return false;
   if(a.replace(/ /g,'').indexOf(qs)>=0 || b.replace(/ /g,'').indexOf(qs)>=0) return true;
@@ -965,6 +971,59 @@ function arAlias(name){
   return out.join(' ');
 }
 
+/* ---------- Arabic display names ----------
+   Arabic mode must never show a Latin name. Curated names for every bank and ATM and the
+   brands people look for; the rest of the data is written in Arabic letters word by word
+   (word dictionary first, then a transliterator), one Arabic name per entry, no merging. */
+var ARN={"ATM Abu Dhabi Commercial Bank": "ماكينة بنك أبو ظبي التجاري","ATM Ahly United Bank": "ماكينة بنك الأهلي المتحد","ATM Al Ahli Bank of Kuwait": "ماكينة بنك الأهلي الكويتي","ATM Al Mashreq Bank": "ماكينة بنك المشرق","ATM ALEXBANK": "ماكينة أليكس بنك","ATM Arab African Bank": "ماكينة البنك العربي الإفريقي","ATM Arab Banking Corporation (ABC)": "ماكينة المؤسسة العربية المصرفية","ATM Arab Investment Bank": "ماكينة بنك الاستثمار العربي","ATM Attijariwafa Bank": "ماكينة التجاري وفا بنك","ATM Banque Du Caire": "ماكينة بنك القاهرة","ATM Banque Misr": "ماكينة بنك مصر","ATM CIB": "ماكينة البنك التجاري الدولي","ATM Emirates ( NBD )": "ماكينة بنك الإمارات دبي الوطني","ATM Faisal Bank": "ماكينة بنك فيصل الإسلامي","ATM Housing and Development Bank ( HDB )": "ماكينة بنك التعمير والإسكان","ATM HSBC": "ماكينة إتش إس بي سي","ATM National Bank of Egypt": "ماكينة البنك الأهلي المصري","ATM National Bank Of Kuwait (NBK)": "ماكينة بنك الكويت الوطني","ATM QNB": "ماكينة بنك قطر الوطني","ATM Suez canal bank": "ماكينة بنك قناة السويس","ATM United Bank": "ماكينة بنك المتحدة","National Bank of Abu Dhabi (NBAD)": "بنك أبو ظبي الوطني","CIB": "البنك التجاري الدولي","HSBC": "إتش إس بي سي","QNB": "بنك قطر الوطني","Banque Misr": "بنك مصر","Banque du Caire": "بنك القاهرة","Banque Du Caire": "بنك القاهرة","Attijariwafa Bank": "التجاري وفا بنك","Credit Agricole": "كريدي أجريكول","ALEXBANK": "أليكس بنك","EG Bank": "البنك المصري الخليجي","National Bank of Egypt": "البنك الأهلي المصري","National Bank Of Kuwait (NBK)": "بنك الكويت الوطني","First Abu Dhabi Bank (FAB)": "بنك أبو ظبي الأول","Suez Canal Bank": "بنك قناة السويس","Arab African Bank": "البنك العربي الإفريقي","Kuwait Finance House Bank (Egypt) S.A.E.": "بيت التمويل الكويتي - مصر","Food Bank": "فود بانك","AL Jawhara Exchange": "صرافة الجوهرة","El Tarazi Exchange": "صرافة الطرزي","Suez Canal Container Terminal": "محطة قناة السويس للحاويات","Starbucks": "ستاربكس","KFC": "كنتاكي","Cinnabon": "سينابون","Baskin Robbins": "باسكن روبنز","Dunkin Donuts": "دانكن دونتس","Costa Coffee": "كوستا كوفي","Krispy kreme": "كريسبي كريم","Chili's": "تشيليز","Planet Africa": "بلانيت أفريقيا","Abou El Sid": "أبو السيد","Abou Tarek": "أبو طارق","Abu Auf": "أبو عوف","Zooba": "زوبا","Cilantro": "سيلانترو","Seoudi": "سعودي","Gourmet": "جورميه","Samsung": "سامسونج","HUAWEI": "هواوي","OPPO": "أوبو","Vivo": "فيفو","B.TECH X": "بي تك","BTC": "بي تك","BTC Exclusive": "بي تك إكسكلوسيف","Raya": "رايا","Vodafone": "فودافون","Orange": "أورنج","Orange Business": "أورنج بزنس","Etisalat": "اتصالات","Zara": "زارا","Mango": "مانجو","Bershka": "برشكا","H&M": "إتش آند إم","Adidas": "أديداس","Adidas Kids": "أديداس كيدز","Adidas Originals": "أديداس أوريجينالز","Puma": "بوما","Reebok": "ريبوك","Skechers": "سكيتشرز","Crocs": "كروكس","Clarks": "كلاركس","Clarksons": "كلاركسونز","ALDO": "ألدو","Club Aldo": "كلوب ألدو","CHARLES & KEITH": "تشارلز آند كيث","Tommy Hilfiger": "تومي هيلفيجر","Tommy Hilfiger Kids": "تومي هيلفيجر كيدز","Calvin Klein Jeans (CK)": "كالفين كلاين جينز","Levi's": "ليفايس","Marks & Spencer": "ماركس آند سبنسر","Max": "ماكس","Splash": "سبلاش","Massimo Dutti": "ماسيمو دوتي","Stradivarius": "ستراديفاريوس","Cottonil": "قطونيل","CONCRETE": "كونكريت","Hamleys": "هاملز","Faces": "فيسيز","MAC": "ماك","Swatch": "سواتش","CASIO": "كاسيو","Pandora": "باندورا","Seif Pharmacy": "صيدلية سيف","El Ezaby Pharmacy": "صيدلية العزبي","19011 Pharmacy": "صيدلية 19011","Al Nas Hospital": "مستشفى الناس","Diamond Cinema Citystars D-Box": "سينما دياموند سيتي ستارز دي بوكس","Golden Stars Cinema Deluxe": "جولدن ستارز سينما ديلوكس","Stars Cinema": "ستارز سينما","VIP Cinema": "سينما كبار الزوار","AL Othaim - Fun World": "العثيم - فان وورلد","Dkhoon Emirates": "دخون الإمارات","Damask": "دماسك"};
+var ARW={"atm": "ماكينة", "bank": "بنك", "banks": "بنوك", "banque": "بنك", "egypt": "مصر", "egyptian": "مصري", "restaurant": "مطعم", "restaurants": "مطاعم", "cafe": "كافيه", "caf": "كافيه", "coffee": "كافيه", "house": "هاوس", "shop": "شوب", "store": "ستور", "group": "جروب", "company": "كومباني", "co": "كو", "ltd": "المحدودة", "international": "دولي", "national": "الوطني", "united": "المتحدة", "arab": "العربي", "african": "الإفريقي", "exchange": "صرافة", "insurance": "تأمين", "travel": "سفر", "tours": "رحلات", "real": "العقاري", "estate": "عقارات", "management": "إدارة", "consultation": "استشارات", "engineering": "هندسة", "contracting": "مقاولات", "industries": "صناعات", "pharmacy": "صيدلية", "clinic": "عيادة", "lab": "معمل", "optics": "بصريات", "optical": "بصريات", "optician": "بصريات", "jewelry": "مجوهرات", "jewellery": "مجوهرات", "watches": "ساعات", "watch": "ساعة", "gold": "ذهب", "diamond": "ألماس", "silver": "فضة", "perfumes": "عطور", "perfume": "عطر", "beauty": "تجميل", "salon": "صالون", "barber": "حلاق", "spa": "سبا", "gym": "جيم", "fitness": "فتنس", "sports": "رياضة", "sport": "رياضة", "kids": "أطفال", "baby": "بيبي", "toys": "ألعاب", "toy": "ألعاب", "books": "كتب", "book": "كتب", "stationery": "مكتبة", "furniture": "أثاث", "home": "هوم", "bedding": "مفروشات", "mattress": "مراتب", "market": "ماركت", "supermarket": "سوبرماركت", "bakery": "مخبز", "sweets": "حلويات", "sweet": "حلويات", "juice": "عصير", "chicken": "فراخ", "burger": "برجر", "pizza": "بيتزا", "sushi": "سوشي", "grill": "مشويات", "kitchen": "مطبخ", "lounge": "لاونج", "club": "كلوب", "cinema": "سينما", "games": "ألعاب", "game": "لعبة", "zone": "زون", "park": "بارك", "land": "لاند", "city": "سيتي", "star": "ستار", "stars": "ستارز", "citystars": "سيتي ستارز", "tower": "تاور", "center": "سنتر", "centre": "سنتر", "plaza": "بلازا", "mall": "مول", "hotel": "فندق", "resort": "ريزورت", "line": "لاين", "fashion": "فاشون", "wear": "وير", "shoes": "أحذية", "shoe": "حذاء", "bags": "شنط", "bag": "شنطة", "luggage": "شنط سفر", "accessories": "إكسسوارات", "mobile": "موبايل", "phone": "موبايل", "computer": "كمبيوتر", "computers": "كمبيوتر", "electronics": "إلكترونيات", "electronic": "إلكترونيات", "service": "خدمة", "services": "خدمات", "office": "أوفيس", "station": "محطة", "parking": "باركينج", "gate": "بوابة", "elevator": "أسانسير", "street": "شارع", "road": "طريق", "square": "سكوير", "point": "بوينت", "world": "ورلد", "town": "تاون", "corner": "كورنر", "place": "بليس", "more": "مور", "my": "ماي", "max": "ماكس", "black": "بلاك", "white": "وايت", "red": "ريد", "blue": "بلو", "green": "جرين", "big": "بيج", "little": "ليتل", "new": "نيو", "old": "أولد", "royal": "رويال", "grand": "جراند", "first": "فيرست", "plus": "بلس", "express": "إكسبرس", "rose": "روز", "candy": "كاندي", "khan": "خان", "and": "و", "of": "", "the": "", "al": "ال", "el": "ال", "abu": "أبو", "abou": "أبو", "abdul": "عبد", "abd": "عبد", "bait": "بيت", "zakat": "الزكاة", "misr": "مصر", "caire": "القاهرة", "suez": "السويس", "canal": "القناة", "kuwait": "الكويت", "dhabi": "ظبي", "nas": "الناس", "cosmetics": "مستحضرات تجميل", "kiosk": "كيوسك", "optic": "بصريات", "tailor": "ترزي", "laundry": "لاندرى", "pharmacies": "صيدليات", "tarek": "طارق", "mounir": "منير", "ahmed": "أحمد", "mohamed": "محمد", "mahmoud": "محمود", "hassan": "حسن", "hussein": "حسين", "omar": "عمر", "khaled": "خالد", "samir": "سمير", "nabil": "نبيل", "said": "سعيد", "sayad": "سيد", "by": "باي", "for": "فور", "on": "أون", "co": "كو", "trade": "ترايد", "shipping": "شيبينج", "preschool": "حضانة", "boutique": "بوتيك", "hijab": "حجاب", "diva": "ديفا", "allure": "ألور", "rush": "راش", "brush": "براش", "play": "بلاي"};
+var ARDG=[['sh','ش'],['ch','تش'],['th','ث'],['ph','ف'],['kh','خ'],['gh','غ'],['ck','ك'],['qu','كو'],
+  ['oo','و'],['ou','و'],['ee','ي'],['ea','ي'],['ai','اي'],['ay','اي'],['ey','ي'],['ie','ي'],
+  ['oa','و'],['ow','او'],['ew','يو'],['au','او']];
+var ARCS={b:'ب',d:'د',f:'ف',g:'ج',h:'ه',j:'ج',k:'ك',l:'ل',m:'م',n:'ن',p:'ب',q:'ق',r:'ر',
+  s:'س',t:'ت',v:'ف',w:'و',x:'كس',y:'ي',z:'ز'};
+function arTrWord(w){
+  w=String(w||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  if(!w) return '';
+  var out='', i=0;
+  while(i<w.length){
+    var two=w.substr(i,2), hit=null;
+    for(var k=0;k<ARDG.length;k++){ if(ARDG[k][0]===two){ hit=ARDG[k][1]; i+=2; break } }
+    if(hit!==null){ out+=hit; continue }
+    var c=w[i];
+    if(c==='c'){ var nx=w[i+1]||''; out+=('eiy'.indexOf(nx)>-1)?'س':'ك' }
+    else if(ARCS[c]) out+=ARCS[c];
+    else if(c==='a') out+='ا';
+    else if(c==='i') out+='ي';
+    else if(c==='o'||c==='u') out+='و';
+    else if(c==='e') out+='';
+    else if(/[0-9]/.test(c)) out+=c;
+    i++;
+  }
+  return out.replace(/([\u0621-\u064a])\1+/g,'$1');
+}
+function arName(n){
+  if(!n) return '';
+  var clean=String(n).replace(/[\u064b-\u0652\u0670]/g,'').replace(/\s+/g,' ').trim();
+  if(ARN[n]) return ARN[n];
+  if(ARN[clean]) return ARN[clean];
+  if(!/[A-Za-z]/.test(clean)) return clean;
+  var out=[];
+  clean.split(' ').forEach(function(w){
+    if(!w) return;
+    if(/^[\u0621-\u064a]+$/.test(w)){ out.push(w); return }
+    if(w==='&'||w==='+'){ out.push('و'); return }
+    if(/^[-–—]$/.test(w)){ out.push('-'); return }
+    var low=w.toLowerCase().replace(/[^a-z0-9]/g,'');
+    if(!low) return;
+    if(ARW[low]){ if(ARW[low]) out.push(ARW[low]); return }
+    var t=arTrWord(low);
+    if(t) out.push(t);
+  });
+  return out.join(' ').replace(/\s+-\s+/g,' - ').trim() || clean;
+}
+function dsp(n){ return (lang==='ar')?arName(n):(n||'') }
+
 function norm(s){
   s=(s||'').toLowerCase();
   try{ s=s.normalize('NFD').replace(/[\u0300-\u036f]/g,'') }catch(e){}
@@ -977,7 +1036,7 @@ function norm(s){
   s=s.replace(/[^a-z0-9\u0621-\u064a]+/g,' ').replace(/\s+/g,' ').trim();
   return s.split(' ').map(function(t){ return (t.length>3 && t.indexOf('\u0627\u0644')===0) ? t.slice(2) : t }).join(' ');
 }
-var IDX=STORES.map(function(st,i){ return {i:i,n:norm(st.n),a:norm(arAlias(st.n))} });
+var IDX=STORES.map(function(st,i){ return {i:i,n:norm(st.n),a:norm(arAlias(st.n)),d:norm(arName(st.n))} });
 function sScore(t,nq,toks,minSub){
   if(!t) return 0;
   if(t===nq) return 100;
@@ -995,6 +1054,8 @@ function search(text){
     var s=sScore(it.n,nq,toks,4);
     var sa=sScore(it.a,nq,toks,3);
     if(sa>s) s=Math.max(0,sa-4);
+    var sd=sScore(it.d,nq,toks,3);
+    if(sd>s) s=Math.max(0,sd-3);
     if(!s && nq.length>=3){
       var ks=arSkel(nq);
       if(ks && ks.length>=3){
@@ -1032,7 +1093,7 @@ function renderResults(list){
   list.forEach(function(si){
     var st=STORES[si], fs=storeFloors(st);
     var b=document.createElement('button'); b.className='ritem';
-    var nm=document.createElement('div'); nm.className='nm'; nm.dir='auto'; nm.textContent=st.n;
+    var nm=document.createElement('div'); nm.className='nm'; nm.dir='auto'; nm.textContent=dsp(st.n);
     b.appendChild(nm);
     var bd=document.createElement('div'); bd.className='badges';
     if(fs.length){ fs.forEach(function(k){ var s=document.createElement('span'); s.className='fb'; s.textContent=fshort(k); bd.appendChild(s) }) }
@@ -1192,7 +1253,7 @@ function wkName(n){
     var l=NAVD.land[i];
     if(n===l.k||n===l.ar) return (lang==='ar')?l.ar:l.k;
   }
-  return n;
+  return dsp(n);
 }
 function wkLabels(){
   var L={ar:{step:'+ خطوة',minus:'- ٥',here:'أنا هنا',done:'خلصت',back:'رجّع ٥ خطوات',warn:'شكلك فوّتت الممر'},
@@ -1477,7 +1538,7 @@ function wkPickStore(cb){
       if(q && !hitName(it.n,q)) continue;
       shown++;
       var bt=document.createElement('button'); bt.className='wk-item';
-      bt.innerHTML='<span class="ic">&#9632;</span><span dir="auto">'+it.n+'</span><span class="fl">'+floorTag('1')+'</span>';
+      bt.innerHTML='<span class="ic">&#9632;</span><span dir="auto">'+dsp(it.n)+'</span><span class="fl">'+floorTag('1')+'</span>';
       (function(it){ bt.onclick=function(){ wkModalClose(); cb({name:it.n,p:it.d.c,rect:it.d.r,si:it.si}) } })(it);
       list.appendChild(bt);
     }
@@ -1524,7 +1585,7 @@ function wkPickPlace(opts){
   function head(txt){ return el('div','wk-group',txt) }
   function row(o){
     var bt=el('button','wk-item');
-    bt.innerHTML='<span class="ic">'+(o.icon||'&#9679;')+'</span><span dir="auto">'+o.name+'</span>'+
+    bt.innerHTML='<span class="ic">'+(o.icon||'&#9679;')+'</span><span dir="auto">'+dsp(o.name)+'</span>'+
       (o.sub?'<span class="fl">'+o.sub+'</span>':'')+
       (o.chev?'<span class="wk-chev">&#8250;</span>':'');
     bt.onclick=o.on;
@@ -1952,11 +2013,11 @@ function wkFinishLoc(v, PA, rightSi, kind){
     var cr=u[0]*(B[1]-PA[1])-u[1]*(B[0]-PA[0]);
     if(Math.abs(cr)>0.12) facing=wkBearing([0,0], cr>0?u:[-u[0],-u[1]]);
   }
-  var nm=(lang==='ar'?'عند '+v.name:'at '+v.name);
+  var nm=(lang==='ar'?'عند '+dsp(v.name):'at '+v.name);
   wkSetLoc(PA, facing, nm);
   if(!wkTo){ wkAfterLoc(); return }
   if(facing!==null && rightSi!==null && rightSi!==undefined){
-    wkNote(wt('locSet')+' · '+wt('facingSet')+' '+STORES[rightSi].n);
+    wkNote(wt('locSet')+' · '+wt('facingSet')+' '+dsp(STORES[rightSi].n));
   } else if(facing!==null){
     wkNote(wt('locSet'));
   } else {
@@ -1979,10 +2040,10 @@ function wkLocFlow(){
     var cands=wkLocCandidates(PA, v.si, NAVD.dest[String(v.si)]?NAVD.dest[String(v.si)].c:v.p);
     var b=document.createElement('div');
     var head=document.createElement('div'); head.className='wk-at';
-    head.textContent=wt('youAt')+' '+v.name;
+    head.textContent=wt('youAt')+' '+dsp(v.name);
     b.appendChild(head);
     var me=document.createElement('button'); me.className='wk-item wk-here';
-    me.innerHTML='<span class="ic">&#9673;</span><span dir="auto">'+v.name+'</span><span class="fl">'+wt('hereTag')+'</span>';
+    me.innerHTML='<span class="ic">&#9673;</span><span dir="auto">'+dsp(v.name)+'</span><span class="fl">'+wt('hereTag')+'</span>';
     me.onclick=function(){
       var f=me.querySelector('.fl');
       if(f) f.textContent=wt('yourSpot');
@@ -1991,7 +2052,7 @@ function wkLocFlow(){
     b.appendChild(me);
     cands.forEach(function(c){
       var bt=document.createElement('button'); bt.className='wk-item';
-      bt.innerHTML='<span class="ic">&#9654;</span><span dir="auto">'+c.name+'</span><span class="fl">'+Math.round(c.d*wkS())+' '+wt('m')+'</span>';
+      bt.innerHTML='<span class="ic">&#9654;</span><span dir="auto">'+dsp(c.name)+'</span><span class="fl">'+Math.round(c.d*wkS())+' '+wt('m')+'</span>';
       bt.onclick=function(){ wkModalClose(); wkFinishLoc(v, PA, c.si, 'right') };
       b.appendChild(bt);
     });
@@ -2378,7 +2439,7 @@ function wkHere(){
     .sort(function(x,y){ return x.d-y.d }).slice(0,6);
   arr.forEach(function(l){
     var bt=document.createElement('button'); bt.className='wk-item';
-    bt.innerHTML='<span class="ic">&#9679;</span><span>'+l.name+'</span><span class="fl">'+Math.round(l.d*wkS())+' '+wt('m')+'</span>';
+    bt.innerHTML='<span class="ic">&#9679;</span><span dir="auto">'+dsp(l.name)+'</span><span class="fl">'+Math.round(l.d*wkS())+' '+wt('m')+'</span>';
     bt.onclick=function(){ wkModalClose(); wkReplan({name:l.name,p:l.p}) };
     b.appendChild(bt);
   });
@@ -2470,7 +2531,7 @@ function wkUnitId(){
 function wkArriveShow(){
   if(!wkTo) return;
   var el=$('#wkArrive'); if(!el) return;
-  $('#wkArriveQ').textContent=wt('arrTitle')+' '+wkTo.name+(lang==='ar'?'؟':'?');
+  $('#wkArriveQ').textContent=wt('arrTitle')+' '+dsp(wkTo.name)+(lang==='ar'?'؟':'?');
   el.hidden=false;
 }
 function wkArriveHide(){ var el=$('#wkArrive'); if(el) el.hidden=true }
@@ -2785,7 +2846,7 @@ function renderStoreList(list, countText){
   list.forEach(function(it){
     var st=STORES[it.si];
     var b=document.createElement('button'); b.className='ritem';
-    var nm=document.createElement('div'); nm.className='nm'; nm.dir='auto'; nm.textContent=st.n;
+    var nm=document.createElement('div'); nm.className='nm'; nm.dir='auto'; nm.textContent=dsp(st.n);
     b.appendChild(nm);
     var bd=document.createElement('div'); bd.className='badges';
     var fs=storeFloors(st);
@@ -2815,7 +2876,9 @@ function showCat(id){
   });
   renderStoreList(list, catName(c)+' · '+list.length+(lang==='ar'?' محل':' stores'));
 }
+var nearRef=null;   /* the place «الأقرب ليّا» measures from, always shown and always changeable */
 function nearAnchor(){
+  if(nearRef && nearRef.p) return nearRef;
   try{ if(typeof wkLoc!=='undefined' && wkLoc && wkLoc.p) return {p:wkLoc.p, n:(wkLoc.name||wt('myLoc'))} }catch(e){}
   try{ if(typeof wkFrom!=='undefined' && wkFrom && wkFrom.p) return {p:wkFrom.p, n:wkName(wkFrom.name)} }catch(e){}
   if(sel && sel.si!==undefined && NAVD.dest[sel.si] && NAVD.dest[sel.si].c) return {p:NAVD.dest[sel.si].c, n:STORES[sel.si].n};
@@ -2845,7 +2908,26 @@ function showNearest(){
   });
   out.sort(function(x,y){ return x.d-y.d });
   out=out.slice(0,5);
-  renderStoreList(out, (lang==='ar'?'أقرب ٥ محلات من ':'Nearest 5 from ')+a.n);
+  renderStoreList(out, (lang==='ar'?'أقرب ٥ محلات من ':'Nearest 5 from ')+dsp(a.n));
+  showRefRow(a);
+}
+/* the reference line: states the place the list is measured from and opens the picker
+   to change it, so a stale spot is never used without saying so */
+function showRefRow(a){
+  if(!results) return;
+  var b=document.createElement('button'); b.className='refrow'; b.id='refRow';
+  b.innerHTML='<span class="rl">'+(lang==='ar'?'المكان اللي بتقيس منه':'Measuring from')+'</span>'+
+    '<span class="rv" dir="auto">'+dsp(a.n)+'</span>'+
+    '<span class="rc">'+(lang==='ar'?'غيّر':'Change')+'</span>';
+  b.onclick=function(){
+    try{
+      wkPickStore(function(v){
+        nearRef={p:v.p, n:v.name};
+        showNearest();
+      });
+    }catch(e){}
+  };
+  results.insertBefore(b, results.firstChild);
 }
 catInit();
 
