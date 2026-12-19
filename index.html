@@ -3727,30 +3727,33 @@ function placesRemove(unit){
 }
 function placesApply(list){
   if(!list||!list.length) return 0;
-  var added=0, removed=0;
+  var added=0, removed=0, renamed=0;
   list.forEach(function(p){
     if(!p||!p.name) return;
     var unit=placeUnitId(p), f=String(p.floor||'1');
     p.unit=unit; p.floor=f;
     PLACE_BY_UNIT[unit]=p;
     if(p.hidden===true){ if(placesRemove(unit)) removed++; return }
+    /* a name the community already corrected wins over the stored one */
+    var ovn=(SYNC.over&&SYNC.over[unit])||'';
+    var want=ovn||p.name;
     var si=-1;
     for(var i=0;i<STORES.length && si<0;i++){
       for(var k=0;k<STORES[i].u.length;k++){ if(STORES[i].u[k].i===unit){ si=i; break } }
     }
     if(si>=0){
-      if(STORES[si].n!==p.name) STORES[si].n=p.name;
+      if(STORES[si].n!==want){ STORES[si].n=want; renamed++; }
       if(p.cat) STORES[si].cat=p.cat;
       if(p.sub) STORES[si].sub=p.sub;
     } else {
-      STORES.push({n:p.name,cat:p.cat,sub:p.sub,
+      STORES.push({n:want,cat:p.cat,sub:p.sub,
         u:[{f:f,i:unit,px:(p.x==null?null:p.x),py:(p.y==null?null:p.y),place:true}]});
       si=STORES.length-1; added++;
     }
     if(p.x!=null&&p.y!=null) NAVD.dest[String(si)]={c:[p.x,p.y],r:[p.x-7,p.y-7,14,14]};
     PLACES.push(p);
   });
-  if(added||removed){
+  if(added||removed||renamed){
     try{ rebuildIndex() }catch(e){}
     try{ catInit() }catch(e){}
     try{ renderCats() }catch(e){}
