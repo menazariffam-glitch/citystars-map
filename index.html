@@ -932,7 +932,7 @@ function clearSel(refit){
 }
 var pushed=false;
 window.addEventListener('popstate',function(){
-  if(pushed){ pushed=false; if(document.body.classList.contains('sheetOpen')) clearSel(true); }
+  if(pushed){ pushed=false; if(document.body.classList.contains('sheetOpen')) clearSel(false); }
 });
 function select(si,ui){
   if(!pushed){ try{ history.pushState({s:1},''); pushed=true }catch(e){} }
@@ -1146,7 +1146,7 @@ function showSheet(si,ui){
   shRenderDetails(u.i||(st.u[0]&&st.u[0].i)||null);
   document.body.classList.add('sheetOpen');
 }
-$('#shClose').onclick=function(){ clearSel(true) };
+$('#shClose').onclick=function(){ clearSel(false) };   /* closing the card keeps the current zoom and pan */
 /* the guide flow: pick the shop, then it asks where you are, then you walk */
 function shGoText(){ var b=$('#shGo'); if(b) b.textContent=(lang==='ar'?'وديني هناك':'Take me there') }
 $('#shFix').onclick=function(){ try{ moveStart() }catch(e){} };
