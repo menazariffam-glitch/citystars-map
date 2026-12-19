@@ -2814,7 +2814,7 @@ function syncSend(action,data,cb){
   cb=cb||function(){};
   if(!SYNC.url){ cb({offline:true}); return }
   var body={action:action,dev:SYNC.dev,floor:(data&&data.floor)||'1',unit:(data&&data.unit)||'',name:(data&&data.name)||'',old:(data&&data.old)||'',ts:Date.now()};
-  ['cat','sub','x','y','ref'].forEach(function(k){ if(data&&data[k]!==undefined&&data[k]!==null) body[k]=data[k] });
+  ['cat','sub','x','y','ref','stars','comment','key','value'].forEach(function(k){ if(data&&data[k]!==undefined&&data[k]!==null) body[k]=data[k] });
   fetch(SYNC.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)})
     .then(function(r){ return r.json() }).then(function(j){ cb(j||{}) })
     .catch(function(){ cb({failed:true}) });
@@ -3862,6 +3862,7 @@ function wkSettings(){
     if(!chosen){ wkNote(lang==='ar'?'اختار النجوم الأول':'Pick the stars first'); return }
     syncSend('rate',{stars:chosen,comment:(rta.value||'').slice(0,500)},function(res){
       if(res&&res.offline){ wkNote(lang==='ar'?'المزامنة مش متظبطة':'Sync is not set up'); return }
+      if(res&&(res.failed||res.ok===false)){ rline.textContent=(lang==='ar'?'مش عارف أبعت التقييم، جرّب تاني':'Could not send, try again'); return }
       rline.textContent=st('rateThanks'); rta.value=''; chosen=0;
       stars.forEach(function(x){ x.className='wk-fsbtn' });
       setTimeout(avgLine,6000);
@@ -3887,6 +3888,7 @@ function wkSettings(){
       tb.className='wk-fsbtn on';
       syncSend('config',{key:'threshold',value:n},function(res){
         if(res&&res.offline){ wkNote(lang==='ar'?'المزامنة مش متظبطة':'Sync is not set up'); return }
+        if(res&&(res.failed||res.ok===false)){ wkNote(lang==='ar'?'مش عارف أحفظ، جرّب تاني':'Could not save, try again'); return }
         wkNote(lang==='ar'?'اتحفظ: '+n+' تأكيد':'Saved: '+n+' confirmations');
       });
     };
