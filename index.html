@@ -160,6 +160,10 @@ body.sheetOpen #sheet{transform:translateY(0)}
 .add-go:disabled{opacity:.6}
 .add-msg{text-align:center;font-size:calc(13px * var(--wfs,1));font-weight:700;color:#1d6b38;margin-top:10px;min-height:18px}
 .add-msg.bad{color:#9b2b2b}
+.wk-cmt{border:1px solid var(--line);border-radius:11px;padding:9px 11px;margin:8px 0;background:#fbfdff}
+.wk-cmt-h{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:calc(12px * var(--wfs,1));color:var(--muted)}
+.wk-cmt-st{color:#d9a406;letter-spacing:2px;font-size:calc(13px * var(--wfs,1))}
+.wk-cmt-t{margin-top:5px;font-size:calc(13px * var(--wfs,1));color:#23384a}
 .sh-info{margin-top:12px;display:flex;flex-direction:column;gap:9px}
 .sh-row{display:flex;align-items:center;gap:9px;font-size:calc(13px * var(--wfs,1));color:#23384a;flex-wrap:wrap}
 .sh-row .ic{width:18px;text-align:center;opacity:.85;flex:none}
@@ -2750,7 +2754,7 @@ $('#wkDone').onclick=function(){
 
 /* ---------- community corrections (Google Sheet + Apps Script) ---------- */
 var MAP_API='https://script.google.com/macros/s/AKfycbzPpTTsLhLgrSMXOrDMREQUVlKF2iKYhlvLqwRA25ENMGGt5d9tlZACguJFe6znSMbC/exec';   // deployed Apps Script (map-sync.gs)
-var SYNC={url:'',dev:'',over:{},thr:2,avg:null};
+var SYNC={url:'',dev:'',over:{},thr:2,avg:null,reviews:[]};
 try{
   var _sj=JSON.parse(localStorage.getItem('csm.sync.v1')||'{}');
   if(_sj.url) SYNC.url=_sj.url;
@@ -2758,6 +2762,7 @@ try{
   if(_sj.over) SYNC.over=_sj.over;
   if(_sj.thr) SYNC.thr=_sj.thr;
   if(_sj.avg!=null) SYNC.avg=_sj.avg;
+  if(_sj.reviews) SYNC.reviews=_sj.reviews;
 }catch(e){}
 if(MAP_API && !SYNC.url) SYNC.url=MAP_API;
 if(!SYNC.dev) SYNC.dev='d'+Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
@@ -2800,6 +2805,7 @@ function syncInit(){
       if(th){ SYNC.thr=th; syncSave() }
       var av=(j&&typeof j.avg==='number')?j.avg:(j&&j.config&&typeof j.config.avg==='number')?j.config.avg:null;
       if(av!==null){ SYNC.avg=av; syncSave() }
+      if(j&&j.reviews instanceof Array){ SYNC.reviews=j.reviews; syncSave() }
     }catch(e){}
     if(j&&j.places){ var np=placesApply(j.places); if(np) wkNote(lang==='ar'?'الخريطة اتحدّثت ('+np+')':'Map updated ('+np+')') }
   }).catch(function(){});
@@ -3662,6 +3668,7 @@ var SETT={
    vib:'الاهتزاز والتنبيه عند الوصول', vibOn:'شغال', vibOff:'مقفول',
    rate:'قيّم التطبيق', rateSub:'كام نجمة تستاهل؟', ratePh:'اكتب رأيك (اختياري)', rateSend:'ابعت التقييم',
    rateThanks:'شكرًا لتقييمك ✓', rateAvg:'متوسط التقييم: ', rateNoAvg:'لسه مفيش تقييمات',
+   cmts:'التعليقات', cmtsTitle:'التعليقات', cmtsNone:'لسه مفيش تعليقات', cmtsAnon:'مجهول',
    thr:'عدد التأكيدات المطلوبة', thrSub:'كام مستخدم مختلف لازم يأكدوا الإضافة قبل ما تظهر للكل', thrNow:'المطلوب دلوقتي: ',
    floor:'الدور الافتراضي', floorSub:'يفتح على الدور اللي اخترته آخر مرة في «انت فين؟»',
    sync:'رابط المزامنة', syncHint:'الصقه من Apps Script (آخره /exec)',
@@ -3675,6 +3682,7 @@ var SETT={
    vib:'Vibrate and alert on arrival', vibOn:'on', vibOff:'off',
    rate:'Rate the app', rateSub:'How many stars?', ratePh:'Write a comment (optional)', rateSend:'Send rating',
    rateThanks:'Thanks for rating ✓', rateAvg:'Average rating: ', rateNoAvg:'no ratings yet',
+   cmts:'Comments', cmtsTitle:'Comments', cmtsNone:'no comments yet', cmtsAnon:'anonymous',
    thr:'Confirmations needed', thrSub:'How many different users must confirm before an addition goes live', thrNow:'Currently: ',
    floor:'Default floor', floorSub:'Opens on the floor you last picked in «where are you?»',
    sync:'Sync URL', syncHint:'Paste from Apps Script (ends with /exec)',
@@ -3711,6 +3719,32 @@ function shareMyLoc(){
   }
   var d2=document.createElement('div'); d2.textContent=txt;
   wkModal(st('share'), d2);
+}
+function showComments(){
+  var b=document.createElement('div');
+  var head=document.createElement('div'); head.className='wk-group';
+  head.textContent=(SYNC.avg==null)?st('rateNoAvg'):(st('rateAvg')+(Math.round(SYNC.avg*10)/10)+' \u2605');
+  b.appendChild(head);
+  var list=(SYNC.reviews||[]).slice(0,60);
+  if(!list.length){
+    var e=document.createElement('div'); e.className='wk-note'; e.textContent=st('cmtsNone'); b.appendChild(e);
+  }
+  list.forEach(function(r){
+    if(!r) return;
+    var row=document.createElement('div'); row.className='wk-cmt';
+    var top=document.createElement('div'); top.className='wk-cmt-h';
+    var st1=document.createElement('span'); st1.className='wk-cmt-st';
+    var n=Math.max(0,Math.min(5,Math.round(+r.stars||0)));
+    st1.textContent=new Array(n+1).join('\u2605')+new Array(6-n).join('\u2606');
+    top.appendChild(st1);
+    var dt=document.createElement('span'); dt.className='wk-cmt-d';
+    dt.textContent=(r.ts?String(r.ts).slice(0,10):'')+' · '+st('cmtsAnon');
+    top.appendChild(dt);
+    row.appendChild(top);
+    if(r.comment){ var c=document.createElement('div'); c.className='wk-cmt-t'; c.dir='auto'; c.textContent=String(r.comment); row.appendChild(c) }
+    b.appendChild(row);
+  });
+  wkModal(st('cmtsTitle'),b);
 }
 function wkSettings(){
   var b=document.createElement('div'), ar=(lang==='ar');
@@ -3833,7 +3867,11 @@ function wkSettings(){
       setTimeout(avgLine,6000);
     });
   };
-  rt.appendChild(rtb); rt.appendChild(rline); b.appendChild(rt);
+  rt.appendChild(rtb); rt.appendChild(rline);
+  var cmb=document.createElement('button'); cmb.className='wk-pick'; cmb.style.width='100%'; cmb.style.marginTop='8px';
+  cmb.textContent=st('cmts'); cmb.onclick=showComments;
+  rt.appendChild(cmb);
+  b.appendChild(rt);
 
   /* 8b. confirmations needed */
   var th=setFld(st('thr'),st('thrSub'));
