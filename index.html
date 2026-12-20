@@ -686,7 +686,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.10';
+var APP_V='v1.11';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -712,6 +712,10 @@ function statShow(){
   vrow.style.cssText='display:flex;justify-content:space-between;font-weight:800;margin-top:9px;direction:ltr';
   vrow.textContent=(ar?'النسخة ':'Version ')+APP_V;
   b.appendChild(vrow);
+  var ob=document.createElement('button'); ob.className='add-go'; ob.style.marginTop='10px';
+  ob.textContent=ar?'العروض':'Offers';
+  ob.onclick=function(){ wkModalClose(); try{ offersAdmin() }catch(e){} };
+  b.appendChild(ob);
   wkModal(ar?'آخر ٧ أيام':'Last 7 days',b);
   fetch(SYNC.url+'?t='+Date.now(),{cache:'no-store'}).then(function(r){ return r.json() }).then(function(j){
     var st=j.stats||{};
@@ -4329,6 +4333,8 @@ var OFFERU={};
    drops out of the map, the strip, the list and the shop card on its own. */
 var OFFERS_SHEET='1oD-j1sBc41810z5yR_oC4Qs2BDoaLa4FqG8lyv71L9k';
 var OFFERS_TAB='offers';
+var OFFERS_API='https://script.google.com/macros/s/AKfycbyu9v0vQoJ4Q-7P-IHx7aulzC1oYQX8oHTTy1dSxBLu-4JWvImMsOCU933UysFsgl-j/exec';
+var OFFERS_CODE='2027';
 function offerToday(){ var d=new Date(); return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2) }
 function offerLive(o){ if(!o) return false; var u=String(o.until||'').slice(0,10); if(!u) return true; return u>=offerToday() }
 function offerIdx(){
@@ -4380,6 +4386,115 @@ function offersApplyRows(rows){
   });
   if(out.length){ OFFERS=out; offersRefresh(); }
   return out.length;
+}
+function offerSend(payload,cb){
+  cb=cb||function(){};
+  if(!OFFERS_API){ cb({ok:false,err:'nourl'}); return }
+  var body={action:payload.action,key:OFFERS_CODE,unit:payload.unit||'',pct:payload.pct||'',
+            ar:payload.ar||'',en:payload.en||'',until:payload.until||''};
+  fetch(OFFERS_API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)})
+    .then(function(r){ return r.json() }).then(function(j){ cb(j||{}) }).catch(function(){ cb({ok:false}) });
+}
+function offersApiApply(list){
+  var out=[];
+  (list||[]).forEach(function(o){
+    if(!o||!o.shop) return;
+    out.push({u:o.shop,pct:String(o.pct||'').replace(/[^0-9.]/g,''),until:String(o.until||'').slice(0,10),
+              ar:o.ar||'',dar:o.ar||'',en:o.en||'',den:o.en||''});
+  });
+  if(out.length){ OFFERS=out; offersRefresh() }
+  return out.length;
+}
+function offersAdmin(){
+  var ar=(lang==='ar');
+  var b=document.createElement('div');
+  var q=document.createElement('input'); q.className='wk-in'; q.type='search';
+  q.placeholder=ar?'دوّر على المحل':'Search the shop'; q.dir='auto';
+  b.appendChild(q);
+  var lst=document.createElement('div');
+  lst.style.cssText='max-height:170px;overflow:auto;margin:6px 0;border:1px solid var(--line);border-radius:11px';
+  b.appendChild(lst);
+  var picked=document.createElement('div'); picked.className='wk-note';
+  picked.textContent=ar?'اختار محل الأول':'Pick a shop first';
+  b.appendChild(picked);
+  var pct=document.createElement('input'); pct.className='wk-in'; pct.type='number'; pct.min='0'; pct.max='99';
+  pct.placeholder=ar?'النسبة ٪':'Percent %'; b.appendChild(pct);
+  var art=document.createElement('input'); art.className='wk-in'; art.type='text'; art.dir='auto';
+  art.placeholder=ar?'نص العرض بالعربي':'Offer text in Arabic'; b.appendChild(art);
+  var ent=document.createElement('input'); ent.className='wk-in'; ent.type='text'; ent.dir='auto';
+  ent.placeholder=ar?'نص العرض بالإنجليزي':'Offer text in English'; b.appendChild(ent);
+  var unt=document.createElement('input'); unt.className='wk-in'; unt.type='date';
+  b.appendChild(unt);
+  var hint=document.createElement('div'); hint.className='wk-note';
+  hint.textContent=ar?'سيب التاريخ فاضي لو العرض مفتوح':'Leave the date empty for an open offer';
+  b.appendChild(hint);
+  var msg=document.createElement('div'); msg.className='add-msg'; b.appendChild(msg);
+  var cur=null;
+  function fillFromShop(si){
+    var of=offerFor(si);
+    pct.value=of?of.pct:''; art.value=of?(of.ar||''):''; ent.value=of?(of.en||''):'';
+    unt.value=of?(of.until||''):'';
+  }
+  function pick(si,btn){
+    cur=si;
+    var st=STORES[si];
+    picked.textContent=dsp(st.n);
+    var kids=lst.children;
+    for(var i=0;i<kids.length;i++){ kids[i].style.background='' }
+    if(btn) btn.style.background='#fdf3d8';
+    fillFromShop(si);
+  }
+  function build(){
+    lst.innerHTML='';
+    var qq=String(q.value||'').replace(/\s+/g,' ').trim().toLowerCase();
+    var n=0;
+    STORES.forEach(function(st,si){
+      if(n>=25) return;
+      var nm=dsp(st.n);
+      if(qq && nm.toLowerCase().indexOf(qq)<0) return;
+      var btn=document.createElement('button'); btn.type='button';
+      btn.style.cssText='display:block;width:100%;text-align:start;padding:9px 11px;border:0;background:#fff;border-bottom:1px solid #f0ead9;font:inherit;font-size:calc(14px * var(--wfs,1))';
+      var has=offerFor(si)?'  ·  '+(offerFor(si).pct+'%'):'';
+      btn.textContent=nm+has;
+      btn.onclick=function(){ pick(si,btn) };
+      lst.appendChild(btn); n++;
+    });
+    if(!n){ var e=document.createElement('div'); e.className='wk-note'; e.textContent=ar?'مفيش محل بالاسم ده':'No shop with that name'; lst.appendChild(e) }
+  }
+  q.oninput=build; build();
+  var save=document.createElement('button'); save.className='add-go';
+  save.textContent=ar?'حفظ العرض':'Save offer';
+  save.onclick=function(){
+    if(cur===null){ msg.className='add-msg bad'; msg.textContent=ar?'اختار محل':'Pick a shop'; return }
+    var st=STORES[cur], unit='';
+    (st.u||[]).forEach(function(u){ if(!unit && u.i) unit=u.i });
+    if(!unit){ msg.className='add-msg bad'; msg.textContent=ar?'المحل ده مش على الخريطة':'This shop has no map unit'; return }
+    var p=String(pct.value||'').replace(/[^0-9.]/g,'');
+    if(!p){ msg.className='add-msg bad'; msg.textContent=ar?'اكتب النسبة':'Enter the percent'; return }
+    if(!String(art.value||'').trim() && !String(ent.value||'').trim()){ msg.className='add-msg bad'; msg.textContent=ar?'اكتب نص العرض':'Enter the offer text'; return }
+    msg.className='add-msg'; msg.textContent=ar?'بيتحفظ…':'Saving…';
+    offerSend({action:'offer-save',unit:unit,pct:p,ar:String(art.value||'').trim(),en:String(ent.value||'').trim(),until:String(unt.value||'')},function(j){
+      if(j&&j.ok){ offersApiApply(j.offers); msg.className='add-msg'; msg.textContent=ar?'اتحفظ':'Saved'; build(); }
+      else { msg.className='add-msg bad'; msg.textContent=ar?'مش عارف أحفظ':'Could not save' }
+    });
+  };
+  b.appendChild(save);
+  var del=document.createElement('button'); del.className='add-go';
+  del.style.cssText='margin-top:8px;background:#fff;color:#a33;border:1px solid #e3c9c9';
+  del.textContent=ar?'مسح العرض':'Delete offer';
+  del.onclick=function(){
+    if(cur===null){ msg.className='add-msg bad'; msg.textContent=ar?'اختار محل':'Pick a shop'; return }
+    var st=STORES[cur], unit='';
+    (st.u||[]).forEach(function(u){ if(!unit && u.i) unit=u.i });
+    if(!unit) return;
+    msg.className='add-msg'; msg.textContent=ar?'بيتمسح…':'Deleting…';
+    offerSend({action:'offer-delete',unit:unit},function(j){
+      if(j&&j.ok){ offersApiApply(j.offers); pct.value=''; art.value=''; ent.value=''; unt.value=''; msg.className='add-msg'; msg.textContent=ar?'اتمسح':'Deleted'; build(); }
+      else { msg.className='add-msg bad'; msg.textContent=ar?'مش عارف أمسح':'Could not delete' }
+    });
+  };
+  b.appendChild(del);
+  wkModal(ar?'العروض':'Offers',b,function(){ try{ q.focus() }catch(e){} });
 }
 function offersLoad(){
   if(!OFFERS_SHEET) return;
