@@ -252,6 +252,7 @@ body.walkOpen #mapwrap{margin-bottom:calc(var(--walkh,30vh) + 6px)}
 
 /* running route */
 #wkRun{display:flex;flex-direction:column;min-height:0}
+.toprow{position:relative;padding-right:84px}
 .wk-top{display:flex;gap:12px;align-items:center;margin-top:6px;padding-bottom:14px}
 .wk-arrowbox{width:56px;height:56px;flex:0 0 auto;border-radius:50%;background:#eef5fa;
   display:flex;align-items:center;justify-content:center;position:relative}
@@ -264,7 +265,7 @@ body.walkOpen #mapwrap{margin-bottom:calc(var(--walkh,30vh) + 6px)}
 .wk-prog{display:flex;align-items:center;gap:8px;margin-top:10px}
 .wk-prog span{font-size:calc(10.5px * var(--wfs,1));font-weight:700;color:var(--muted);white-space:nowrap}
 .hd-arrow{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
-  min-width:0;flex:0 0 auto;margin:0;margin-inline-start:auto;
+  position:absolute;top:0;right:0;
   width:72px;height:72px;background:#eef5fa;border:1px solid #cfe2ee;border-radius:16px;padding:3px}
 .hd-arrow[hidden]{display:none !important}
 header,header *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -277,7 +278,7 @@ header,header *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:
   border:1px solid #e6ddc9;color:var(--navy);font-size:10px;font-weight:800;line-height:1.2;
   padding:1px 5px;border-radius:7px;white-space:nowrap;box-shadow:0 1px 3px rgba(11,22,32,.12)}
 .hd-arrow svg{width:38px;height:38px;display:block;flex:0 0 auto;transition:transform .2s linear}
-.hd-arrow span{font-size:calc(9.5px * var(--wfs,1));font-weight:800;color:var(--navy);white-space:normal;
+.hd-arrow span{font-size:calc(9px * var(--wfs,1));font-weight:800;color:var(--navy);white-space:normal;
   overflow:hidden;max-width:100%;text-align:center;line-height:1.12;max-height:22px;word-break:break-word}
 .wk-src{font-size:calc(10px * var(--wfs,1));font-weight:700;color:var(--muted);text-align:center;margin:2px 0 0}
 .wk-bar{flex:1;height:5px;border-radius:4px;background:#e8eff5;overflow:hidden}
