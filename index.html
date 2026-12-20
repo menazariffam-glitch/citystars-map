@@ -686,7 +686,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.11';
+var APP_V='v1.12';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -4446,20 +4446,38 @@ function offersAdmin(){
   }
   function build(){
     lst.innerHTML='';
-    var qq=String(q.value||'').replace(/\s+/g,' ').trim().toLowerCase();
-    var n=0;
-    STORES.forEach(function(st,si){
-      if(n>=25) return;
-      var nm=dsp(st.n);
-      if(qq && nm.toLowerCase().indexOf(qq)<0) return;
-      var btn=document.createElement('button'); btn.type='button';
-      btn.style.cssText='display:block;width:100%;text-align:start;padding:9px 11px;border:0;background:#fff;border-bottom:1px solid #f0ead9;font:inherit;font-size:calc(14px * var(--wfs,1))';
-      var has=offerFor(si)?'  ·  '+(offerFor(si).pct+'%'):'';
-      btn.textContent=nm+has;
-      btn.onclick=function(){ pick(si,btn) };
-      lst.appendChild(btn); n++;
-    });
-    if(!n){ var e=document.createElement('div'); e.className='wk-note'; e.textContent=ar?'مفيش محل بالاسم ده':'No shop with that name'; lst.appendChild(e) }
+    var raw=String(q.value||'').trim();
+    var qq=offNorm(raw);
+    var qs=[qq];
+    if(qq && /[\u0600-\u06ff]/.test(qq)){ try{ var l=offNorm(arToLat(qq)); if(l) qs.push(l) }catch(e){} }
+    var hits=[];
+    if(!qq){ STORES.forEach(function(st,si){ if(hits.length<25) hits.push(si) }) }
+    else {
+      STORES.forEach(function(st,si){
+        var hay=offHay(st);
+        for(var k=0;k<qs.length;k++){ if(qs[k] && hay.indexOf(qs[k])>=0){ hits.push(si); return } }
+      });
+    }
+    if(!hits.length && qq){
+      /* nothing matched: show the five closest so he can pick without retyping */
+      var qb=qq.replace(/\s/g,'');
+      var scored=[];
+      STORES.forEach(function(st,si){
+        var h=offHay(st).replace(/\s/g,'');
+        var sc=0;
+        if(qb.length>1){ for(var i2=0;i2<qb.length-1;i2++){ if(h.indexOf(qb.substr(i2,2))>=0) sc++ } }
+        else if(h.indexOf(qb)>=0){ sc=1 }
+        if(sc) scored.push([sc,si]);
+      });
+      scored.sort(function(a,b){ return b[0]-a[0] });
+      scored.slice(0,5).forEach(function(pr){ hits.push(pr[1]) });
+    }
+    hits.forEach(addRow);
+    if(!hits.length){
+      var e=document.createElement('div'); e.className='wk-note';
+      e.textContent=ar?'مفيش محل بالاسم ده':'No shop with that name';
+      lst.appendChild(e);
+    }
   }
   q.oninput=build; build();
   var save=document.createElement('button'); save.className='add-go';
