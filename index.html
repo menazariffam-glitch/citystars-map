@@ -686,7 +686,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.13';
+var APP_V='v1.15';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -703,6 +703,12 @@ function statOpen(){
   b.appendChild(go);
   wkModal(lang==='ar'?'إحصائيات':'Stats',b,function(){ try{ inp.focus() }catch(e){} });
 }
+function statOffersBtn(ar,body){
+  var ob=document.createElement('button'); ob.className='add-go'; ob.style.marginTop='10px';
+  ob.textContent=ar?'العروض':'Offers';
+  ob.onclick=function(){ wkModalClose(); try{ offersAdmin() }catch(e){} };
+  body.appendChild(ob);
+}
 function statShow(){
   var ar=lang==='ar';
   var b=document.createElement('div');
@@ -712,10 +718,7 @@ function statShow(){
   vrow.style.cssText='display:flex;justify-content:space-between;font-weight:800;margin-top:9px;direction:ltr';
   vrow.textContent=(ar?'النسخة ':'Version ')+APP_V;
   b.appendChild(vrow);
-  var ob=document.createElement('button'); ob.className='add-go'; ob.style.marginTop='10px';
-  ob.textContent=ar?'العروض':'Offers';
-  ob.onclick=function(){ wkModalClose(); try{ offersAdmin() }catch(e){} };
-  b.appendChild(ob);
+  statOffersBtn(ar,b);
   wkModal(ar?'آخر ٧ أيام':'Last 7 days',b);
   fetch(SYNC.url+'?t='+Date.now(),{cache:'no-store'}).then(function(r){ return r.json() }).then(function(j){
     var st=j.stats||{};
@@ -737,7 +740,8 @@ function statShow(){
     var t=document.createElement('div'); t.style.cssText='display:flex;justify-content:space-between;font-weight:800';
     t.textContent=(ar?'حد التصويت: ':'Vote threshold: ')+String(j.threshold||'');
     body.appendChild(t);
-  }).catch(function(){ body.textContent=ar?'مش عارف أجيب البيانات':'Could not load'; });
+    statOffersBtn(ar,body);
+  }).catch(function(){ body.textContent=ar?'مش عارف أجيب البيانات':'Could not load'; statOffersBtn(ar,body); });
 }
 function statBind(){
   /* five quick taps on the caption line: a long press only brings up the phone's text menu */
@@ -4453,10 +4457,19 @@ function offersAdmin(){
     var hits=[];
     if(!qq){ STORES.forEach(function(st,si){ if(hits.length<25) hits.push(si) }) }
     else {
+      var ranked=[];
       STORES.forEach(function(st,si){
         var hay=offHay(st);
-        for(var k=0;k<qs.length;k++){ if(qs[k] && hay.indexOf(qs[k])>=0){ hits.push(si); return } }
+        for(var k=0;k<qs.length;k++){
+          var qq2=qs[k];
+          if(qq2 && hay.indexOf(qq2)>=0){
+            var sc=(hay.indexOf(qq2)===0)?0:((hay.indexOf(' '+qq2)>=0)?1:2);
+            ranked.push([sc,si]); return;
+          }
+        }
       });
+      ranked.sort(function(a,b){ return a[0]-b[0] });
+      ranked.forEach(function(pr){ hits.push(pr[1]) });
     }
     if(!hits.length && qq){
       /* nothing matched: show the five closest so he can pick without retyping */
