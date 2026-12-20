@@ -253,10 +253,9 @@ body.walkOpen #mapwrap{margin-bottom:calc(var(--walkh,30vh) + 6px)}
 /* running route */
 #wkRun{display:flex;flex-direction:column;min-height:0}
 .toprow{position:relative}
-html[dir="rtl"] .toprow{padding-bottom:28px}
-html[dir="rtl"] .hd-arrow{top:26px}
-html[dir="rtl"] .toprow .tbtn:first-of-type{margin-inline-start:80px}
-html[dir="rtl"] #uno{padding-inline-end:88px}
+/* Arabic mirrors English exactly: the name in the first row, the compass square at the
+   other end of that same row, and the four buttons in the row under them. */
+html[dir="rtl"] .hd-arrow{top:0;left:0;right:auto}
 .wk-top{display:flex;gap:12px;align-items:center;margin-top:6px;padding-bottom:14px}
 .wk-arrowbox{width:56px;height:56px;flex:0 0 auto;border-radius:50%;background:#eef5fa;
   display:flex;align-items:center;justify-content:center;position:relative}
@@ -501,26 +500,30 @@ html[dir=rtl] #offList .orow .go{transform:scaleX(-1);display:inline-block}
 #offerTags.lvl0 .offbub .s,#offerTags.lvl1 .offbub .s{display:none}
 #offerTags.lvl2 .offbub{padding:3px 7px}
 #offerTags.lvl2 .offbub .p{font-size:10.5px}
+#ver{position:absolute;right:8px;bottom:6px;z-index:6;pointer-events:none;
+  font:800 10px/1 system-ui,-apple-system,sans-serif;color:#5b7686;background:rgba(255,255,255,.72);
+  border-radius:8px;padding:3px 6px;letter-spacing:.2px}
 .offstrip{max-width:640px;margin:7px auto 0;display:none}
 .offstrip.on{display:block}
-.offs-rail{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px;align-items:stretch}
-.offs-rail::-webkit-scrollbar{display:none}
+.offs-rail{display:flex;gap:7px;overflow:hidden;padding-bottom:2px;align-items:stretch}
 .offs-lead{flex:0 0 auto;display:flex;flex-direction:column;justify-content:center;gap:3px;
-  position:sticky;inset-inline-start:0;z-index:2;background:#fff;padding-inline-end:8px}
+  background:none;border:0;padding:0;padding-inline-end:8px;text-align:start;cursor:pointer}
 .offs-lead b{font-size:calc(10.5px * var(--wfs,1));font-weight:800;color:#8a5a12;white-space:nowrap}
 .offs-demo{align-self:flex-start;font-size:calc(8px * var(--wfs,1));font-weight:800;color:#fff;
   background:#c88a00;border-radius:999px;padding:1px 6px;line-height:1.5}
-.offcard{flex:0 0 auto;display:flex;align-items:center;gap:7px;background:#fff7e6;border:1px solid #f0d49a;
-  border-radius:12px;padding:5px 9px;max-width:84vw;text-align:start}
+.offcard{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:7px;background:#fff7e6;border:1px solid #f0d49a;
+  border-radius:12px;padding:5px 9px;text-align:start;overflow:hidden}
 .offcard:active{background:#fdeecd}
 .offcard .pc{flex:0 0 auto;background:#ffb300;color:#3d2a00;border-radius:999px;min-width:23px;height:20px;
   display:flex;align-items:center;justify-content:center;
   font:800 11px/1 system-ui,-apple-system,sans-serif;direction:ltr}
 .offcard .col{display:flex;flex-direction:column;gap:0;min-width:0;flex:0 1 auto}
 .offcard .nm{display:block;font-size:calc(11.5px * var(--wfs,1));font-weight:800;color:var(--navy);
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60vw}
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .offcard .tx{display:block;font-size:calc(10px * var(--wfs,1));font-weight:700;color:#8a5a12;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60vw}
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.offs-more{flex:0 0 auto;align-self:center;background:#ffb300;color:#3d2a00;border:0;border-radius:999px;
+  min-width:34px;height:24px;padding:0 7px;font:800 11px/1 system-ui,-apple-system,sans-serif;cursor:pointer}
 .cat.off{background:#fff3d6;border-color:#e8bf62;color:#8a5a12}
 .cat.off.on{background:#c88a00;color:#fff;border-color:#c88a00}
 .fb.off{background:#fff3d6;color:#8a5a12;border:1px solid #f0dfb4}
@@ -571,6 +574,7 @@ body.walkRun #offerTags{display:none}
   <div id="pill" dir="auto"></div>
   <div id="svcTags" aria-hidden="true"></div>
   <div id="offerTags" aria-hidden="true"></div>
+  <div id="ver" dir="ltr"></div>
   <div class="zoomctl">
     <button id="mapCompass" aria-label="compass">
       <svg viewBox="0 0 48 48" aria-hidden="true">
@@ -680,6 +684,8 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
+var APP_V='v1.6';
+function verPaint(){ var v=document.getElementById('ver'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
   var gate=document.createElement('div'); gate.className='wk-note';
@@ -700,6 +706,10 @@ function statShow(){
   var b=document.createElement('div');
   var body=document.createElement('div'); body.className='wk-note';
   body.textContent=ar?'بيتحمّل…':'Loading…'; b.appendChild(body);
+  var vrow=document.createElement('div');
+  vrow.style.cssText='display:flex;justify-content:space-between;font-weight:800;margin-top:9px;direction:ltr';
+  vrow.textContent=(ar?'النسخة ':'Version ')+APP_V;
+  b.appendChild(vrow);
   wkModal(ar?'آخر ٧ أيام':'Last 7 days',b);
   fetch(SYNC.url+'?t='+Date.now(),{cache:'no-store'}).then(function(r){ return r.json() }).then(function(j){
     var st=j.stats||{};
@@ -737,6 +747,7 @@ function statBind(){
   });
 }
 setTimeout(statBind,900);
+setTimeout(function(){ try{ verPaint() }catch(e){} },600);
 var T={
   ar:{sub:'خريطة المول',search:'دوّر على محل أو براند…',res:function(n){return n+' محل'},
       none:'مفيش محل بالاسم ده',near:'قريب من',floor:'الدور',unit:'وحدة',
@@ -4461,27 +4472,35 @@ function renderOffers(){
   var list=[];
   STORES.forEach(function(st,si){ if(offerFor(si)) list.push(si) });
   if(!list.length){ box.classList.remove('on'); return }
-  list.sort(function(a,b){
-    var fa=ORDER.indexOf((storeFloors(STORES[a])[0])||''), fb2=ORDER.indexOf((storeFloors(STORES[b])[0])||'');
-    if(fa!==fb2) return fa-fb2;
-    return String(STORES[a].n).localeCompare(String(STORES[b].n),'ar');
-  });
-  var lead=document.createElement('div'); lead.className='offs-lead';
-  var h=document.createElement('b'); h.id='offsTitle'; h.textContent=(lang==='ar')?'عروض النهارده':'Today\u2019s offers';
-  var dm=document.createElement('span'); dm.className='offs-demo'; dm.id='offsDemo'; dm.textContent=(lang==='ar')?'تجريبي':'Demo';
-  lead.appendChild(h); lead.appendChild(dm); rail.appendChild(lead);
-  list.forEach(function(si){
-    var st=STORES[si], of=offerFor(si);
-    var b=document.createElement('button'); b.className='offcard';
-    var pc=document.createElement('span'); pc.className='pc'; pc.textContent=of.pct+'%';
-    b.appendChild(pc);
-    var col=document.createElement('span'); col.className='col';
-    var nm=document.createElement('span'); nm.className='nm'; nm.dir='auto'; nm.textContent=dsp(st.n);
-    var tx=document.createElement('span'); tx.className='tx'; tx.dir='auto'; tx.textContent=(lang==='ar')?of.ar:of.en;
-    col.appendChild(nm); col.appendChild(tx); b.appendChild(col);
-    b.onclick=function(){ try{ offerOpen(si) }catch(e){} };
-    rail.appendChild(b);
-  });
+  list.sort(function(a,b){ return (parseFloat(offerFor(b).pct)||0)-(parseFloat(offerFor(a).pct)||0) });
+  /* the title and the count open the full list; the card opens that shop.
+     one card only, sized to what is left of the row, so no text is ever cut off */
+  var lead=document.createElement('button'); lead.type='button'; lead.className='offs-lead';
+  var h=document.createElement('b'); h.id='offsTitle';
+  h.textContent=(lang==='ar')?'عروض النهارده':'Today\u2019s offers';
+  var dm=document.createElement('span'); dm.className='offs-demo'; dm.id='offsDemo';
+  dm.textContent=(lang==='ar')?'تجريبي':'Demo';
+  lead.appendChild(h); lead.appendChild(dm);
+  lead.onclick=function(){ try{ offerListOpen() }catch(e){} };
+  rail.appendChild(lead);
+  var si=list[0], st=STORES[si], of=offerFor(si);
+  var b=document.createElement('button'); b.type='button'; b.className='offcard';
+  var pc=document.createElement('span'); pc.className='pc'; pc.textContent=of.pct+'%';
+  b.appendChild(pc);
+  var col=document.createElement('span'); col.className='col';
+  var nm=document.createElement('span'); nm.className='nm'; nm.dir='auto'; nm.textContent=dsp(st.n);
+  var tx=document.createElement('span'); tx.className='tx'; tx.dir='auto';
+  tx.textContent=(lang==='ar')?of.ar:of.en;
+  col.appendChild(nm); col.appendChild(tx); b.appendChild(col);
+  b.onclick=function(){ try{ offerOpen(si) }catch(e){} };
+  rail.appendChild(b);
+  if(list.length>1){
+    var more=document.createElement('button'); more.type='button'; more.className='offs-more';
+    more.textContent='+'+(list.length-1);
+    more.setAttribute('aria-label',(lang==='ar')?'كل العروض':'All offers');
+    more.onclick=function(){ try{ offerListOpen() }catch(e){} };
+    rail.appendChild(more);
+  }
   box.classList.add('on');
 }
 /* the offer line inside the shop card, always marked as a demo */
