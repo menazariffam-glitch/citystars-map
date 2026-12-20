@@ -100,8 +100,7 @@ main{position:relative;flex:1 1 auto;min-height:0;overflow:hidden;
 #map.hasSel #stores>*{opacity:.5}
 #map.hasSel #stores>*{opacity:.22}
 #map #stores>.sel{opacity:1 !important;fill:#e8453c !important;stroke:#fffdf7 !important;
-  stroke-width:3.6px !important;vector-effect:non-scaling-stroke;
-  filter:drop-shadow(0 0 9px rgba(232,69,60,.95)) drop-shadow(0 0 2px rgba(0,0,0,.45))}
+  stroke-width:4.2px !important;vector-effect:non-scaling-stroke}   /* no CSS filter here: some Android webviews fail to paint a filtered SVG shape */
 #map #services{opacity:.9}
 
 .chips{position:absolute;top:8px;left:8px;right:8px;display:flex;gap:6px;overflow-x:auto;
@@ -920,7 +919,7 @@ function setFloor(k){
 /* put the highlight back on the selected unit for whatever floor is now on screen */
 function applySel(){
   var old=svg.querySelectorAll('#stores>.sel');
-  for(var i=0;i<old.length;i++) old[i].classList.remove('sel');
+  for(var i=0;i<old.length;i++){ old[i].classList.remove('sel'); selUnpaint(old[i]) }
   svg.classList.remove('hasSel');
   if(!sel) return;
   var st=STORES[sel.si]; if(!st||!st.u) return;
@@ -929,7 +928,7 @@ function applySel(){
   st.u.forEach(function(x){
     if(x.f!==floor||!x.i) return;
     var el=svg.querySelector('[id="'+x.i+'"]');
-    if(el){ el.classList.add('sel'); n++ }
+    if(el){ el.classList.add('sel'); selPaint(el); n++ }
   });
   if(n){ svg.classList.add('hasSel'); pill.textContent=dsp(st.n); pill.classList.add('on'); placePill() }
 }
@@ -1208,10 +1207,28 @@ function svcCard(s){
 }
 
 /* ---------- selection ---------- */
+/* the red highlight is written on the shape itself as well as in CSS: on some phones the
+   stylesheet rule alone did not show up, so the attributes carry the same colours */
+function selPaint(el){
+  if(!el||el.__selOf) return;
+  el.__selOf={f:el.getAttribute('fill'),s:el.getAttribute('stroke'),w:el.getAttribute('stroke-width'),v:el.getAttribute('vector-effect')};
+  el.setAttribute('fill','#e8453c');
+  el.setAttribute('stroke','#fffdf7');
+  el.setAttribute('stroke-width','4.2');
+  el.setAttribute('vector-effect','non-scaling-stroke');
+}
+function selUnpaint(el){
+  if(!el||!el.__selOf) return;
+  var o=el.__selOf; el.__selOf=null;
+  if(o.f===null) el.removeAttribute('fill'); else el.setAttribute('fill',o.f);
+  if(o.s===null) el.removeAttribute('stroke'); else el.setAttribute('stroke',o.s);
+  if(o.w===null) el.removeAttribute('stroke-width'); else el.setAttribute('stroke-width',o.w);
+  if(o.v===null) el.removeAttribute('vector-effect'); else el.setAttribute('vector-effect',o.v);
+}
 function clearSel(refit){
   sel=null; selBox=null;
   var s=svg.querySelectorAll('#stores>.sel');
-  for(var i=0;i<s.length;i++) s[i].classList.remove('sel');
+  for(var i=0;i<s.length;i++){ s[i].classList.remove('sel'); selUnpaint(s[i]) }
   svg.classList.remove('hasSel');
   pill.classList.remove('on');
   document.body.classList.remove('sheetOpen');
@@ -1249,13 +1266,13 @@ function select(si,ui){
     preSelVb={vb:keepVb,floor:keepFloor};
   } else preSelVb=null;
   var old=svg.querySelectorAll('#stores>.sel');
-  for(var i=0;i<old.length;i++) old[i].classList.remove('sel');
+  for(var i=0;i<old.length;i++){ old[i].classList.remove('sel'); selUnpaint(old[i]) }
   var ids=st.u.filter(function(x){return x.f===u.f && x.i}).map(function(x){return x.i});
   var box=null;
   ids.forEach(function(id){
     var el=svg.querySelector('[id="'+id+'"]');
     if(!el) return;
-    el.classList.add('sel');
+    el.classList.add('sel'); selPaint(el);
     var b=el.getBBox();
     box=box? {x:Math.min(box.x,b.x),y:Math.min(box.y,b.y),
               x2:Math.max(box.x2,b.x+b.width),y2:Math.max(box.y2,b.y+b.height)}
@@ -2629,7 +2646,7 @@ function wkDraw(){
   if(!g){ g=document.createElementNS(NS,'g'); g.setAttribute('id','wkg'); svg.appendChild(g) }
   while(g.firstChild) g.removeChild(g.firstChild);
   var old=svg.querySelectorAll('#stores>.sel');
-  for(var i=0;i<old.length;i++) old[i].classList.remove('sel');
+  for(var i=0;i<old.length;i++){ old[i].classList.remove('sel'); selUnpaint(old[i]) }
   svg.classList.remove('hasSel');
   if(wkLoc&&wkLoc.p){
     var lq=wkLoc.p, k=14;
@@ -2706,7 +2723,7 @@ function wkDraw(){
     STORES[si].u.forEach(function(u){
       if(u.f!=='1'||!u.i) return;
       var el=svg.querySelector('[id="'+u.i+'"]');
-      if(el){ el.classList.add('sel'); svg.classList.add('hasSel') }
+      if(el){ el.classList.add('sel'); selPaint(el); svg.classList.add('hasSel') }
     });
   }
 }
