@@ -5759,5 +5759,14 @@ boot();
     <div class="lst" id="offListLst"></div>
   </div>
 </div>
+<script>
+(function(){
+  function cl(){ var b=document.getElementById('offList'); if(!b) return; b.classList.remove('on'); b.setAttribute('aria-hidden','true') }
+  var x=document.getElementById('offListX'), bd=document.getElementById('offListBd');
+  if(x) x.addEventListener('click',cl);
+  if(bd) bd.addEventListener('click',cl);
+  document.addEventListener('keydown',function(e){ var b=document.getElementById('offList'); if(b&&b.classList.contains('on')&&e.key==='Escape') cl() });
+})();
+</script>
 </body>
 </html>
