@@ -686,7 +686,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.15';
+var APP_V='v1.16';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -706,7 +706,7 @@ function statOpen(){
 function statOffersBtn(ar,body){
   var ob=document.createElement('button'); ob.className='add-go'; ob.style.marginTop='10px';
   ob.textContent=ar?'العروض':'Offers';
-  ob.onclick=function(){ wkModalClose(); try{ offersAdmin() }catch(e){} };
+  ob.onclick=function(){ wkModalClose(); try{ offersAdmin() }catch(e){ var _d=document.createElement('div'); _d.id='offErr'; _d.style.cssText='position:fixed;top:0;left:0;z-index:99999;background:#fff;color:#900;font-size:12px;padding:6px;max-width:90vw'; _d.textContent='ERR '+e.message; document.body.appendChild(_d); } };
   body.appendChild(ob);
 }
 function statShow(){
