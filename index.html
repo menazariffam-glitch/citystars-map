@@ -116,7 +116,9 @@ main{position:relative;flex:1 1 auto;min-height:0;overflow:hidden;
 
 .zoomctl{position:absolute;inset-inline-end:10px;bottom:14px;display:flex;flex-direction:column;gap:6px;z-index:20;
   transition:opacity .2s,transform .2s}
-header,.chips{box-sizing:border-box;overflow:hidden;transition:height .34s cubic-bezier(.4,0,.2,1),transform .34s cubic-bezier(.4,0,.2,1),opacity .26s ease}
+header{box-sizing:border-box;overflow:visible;transition:height .34s cubic-bezier(.4,0,.2,1),transform .34s cubic-bezier(.4,0,.2,1),opacity .26s ease}
+header.collapsing{overflow:hidden}   /* only while the header slides away under a card: the results list must not be clipped */
+.chips{box-sizing:border-box;overflow:hidden;transition:height .34s cubic-bezier(.4,0,.2,1),transform .34s cubic-bezier(.4,0,.2,1),opacity .26s ease}
 body.sheetOpen header,body.sheetOpen .chips{transform:translateY(-105%);opacity:0;pointer-events:none}
 
 body.sheetOpen .zoomctl{opacity:0;transform:translateY(8px);pointer-events:none}
@@ -441,6 +443,59 @@ body.walkRun main{background:linear-gradient(180deg,#fdf3dc 0%,#f8ecd2 100%)}
   display:flex;align-items:center;justify-content:center;color:#0e5c86;background:#f6e9c9;border:1px solid #eddcb6}
 .wk-vwrap .mic.on{background:#e8453c;border-color:#e8453c;color:#fff;animation:vpulse 1.1s infinite}
 .wk-vwrap .mic.off{opacity:.55}
+
+/* ---------- shop offers (trial feature) ---------- */
+#offerTags{position:absolute;inset:0;pointer-events:none;z-index:8;overflow:hidden}
+.offbub{position:absolute;transform:translate(-50%,-100%);background:#ffb300;color:#3d2a00;
+  border:1.6px solid #fffdf7;border-radius:9px;padding:2px 6px;display:flex;flex-direction:column;
+  align-items:center;gap:1px;box-shadow:0 2px 5px rgba(0,0,0,.28);pointer-events:auto;cursor:pointer;
+  white-space:nowrap;line-height:1.15}
+.offbub::after{content:'';position:absolute;bottom:-5px;left:50%;margin-left:-4px;width:0;height:0;
+  border:4px solid transparent;border-top-color:#ffb300;border-bottom:0}
+.offbub:active{filter:brightness(.93)}
+.offbub.below::after{bottom:auto;top:-5px;border:4px solid transparent;border-top:0;border-bottom-color:#ffb300}
+.offbub .p{font:800 9.5px/1.1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.offbub .s{font:800 9px/1.15 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;max-width:150px;
+  overflow:hidden;text-overflow:ellipsis}
+#offerTags.lvl0 .offbub{padding:1px 5px;border-radius:8px}
+#offerTags.lvl0 .offbub .p{font-size:8.5px}
+#offerTags.lvl1 .offbub .p{font-size:9.5px}
+#offerTags.lvl0 .offbub .s,#offerTags.lvl1 .offbub .s{display:none}
+#offerTags.lvl2 .offbub{padding:3px 7px}
+#offerTags.lvl2 .offbub .p{font-size:10.5px}
+.offstrip{max-width:640px;margin:7px auto 0;display:none}
+.offstrip.on{display:block}
+.offs-rail{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px;align-items:stretch}
+.offs-rail::-webkit-scrollbar{display:none}
+.offs-lead{flex:0 0 auto;display:flex;flex-direction:column;justify-content:center;gap:3px;
+  position:sticky;inset-inline-start:0;z-index:2;background:#fff;padding-inline-end:8px}
+.offs-lead b{font-size:calc(10.5px * var(--wfs,1));font-weight:800;color:#8a5a12;white-space:nowrap}
+.offs-demo{align-self:flex-start;font-size:calc(8px * var(--wfs,1));font-weight:800;color:#fff;
+  background:#c88a00;border-radius:999px;padding:1px 6px;line-height:1.5}
+.offcard{flex:0 0 auto;display:flex;align-items:center;gap:7px;background:#fff7e6;border:1px solid #f0d49a;
+  border-radius:12px;padding:5px 9px;max-width:84vw;text-align:start}
+.offcard:active{background:#fdeecd}
+.offcard .pc{flex:0 0 auto;background:#ffb300;color:#3d2a00;border-radius:999px;min-width:23px;height:20px;
+  display:flex;align-items:center;justify-content:center;
+  font:800 11px/1 system-ui,-apple-system,sans-serif;direction:ltr}
+.offcard .col{display:flex;flex-direction:column;gap:0;min-width:0;flex:0 1 auto}
+.offcard .nm{display:block;font-size:calc(11.5px * var(--wfs,1));font-weight:800;color:var(--navy);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60vw}
+.offcard .tx{display:block;font-size:calc(10px * var(--wfs,1));font-weight:700;color:#8a5a12;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60vw}
+.cat.off{background:#fff3d6;border-color:#e8bf62;color:#8a5a12}
+.cat.off.on{background:#c88a00;color:#fff;border-color:#c88a00}
+.fb.off{background:#fff3d6;color:#8a5a12;border:1px solid #f0dfb4}
+.sh-offer{margin-top:10px;background:#fff7e6;border:1px solid #f0d49a;border-radius:13px;padding:9px 11px}
+.sh-offer[hidden]{display:none !important}
+.sh-offer .t1{display:flex;align-items:center;gap:8px}
+.sh-offer .pc{flex:0 0 auto;background:#ffb300;color:#3d2a00;border-radius:999px;min-width:27px;height:24px;
+  display:flex;align-items:center;justify-content:center;
+  font:800 12.5px/1 system-ui,-apple-system,sans-serif;direction:ltr}
+.sh-offer .tx{font-size:calc(13px * var(--wfs,1));font-weight:800;color:#7a4d00;line-height:1.4}
+.sh-offer .t2{margin-top:5px;font-size:calc(10px * var(--wfs,1));font-weight:800;color:#a37a24}
+body.walkOpen .offstrip{display:none}
+body.walkRun #offerTags{display:none}
 </style>
 </head>
 <body>
@@ -466,6 +521,9 @@ body.walkRun main{background:linear-gradient(180deg,#fdf3dc 0%,#f8ecd2 100%)}
     <button class="clr" id="clr" aria-label="clear">&times;</button>
   </div>
   <div class="cats" id="cats"></div>
+  <div class="offstrip" id="offstrip">
+    <div class="offs-rail" id="offsRail" dir="auto"></div>
+  </div>
   <div id="results"></div>
 </header>
 
@@ -474,6 +532,7 @@ body.walkRun main{background:linear-gradient(180deg,#fdf3dc 0%,#f8ecd2 100%)}
   <div class="chips" id="chips" dir="ltr"></div>
   <div id="pill" dir="auto"></div>
   <div id="svcTags" aria-hidden="true"></div>
+  <div id="offerTags" aria-hidden="true"></div>
   <div class="zoomctl">
     <button id="mapCompass" aria-label="compass">
       <svg viewBox="0 0 48 48" aria-hidden="true">
@@ -506,6 +565,7 @@ body.walkRun main{background:linear-gradient(180deg,#fdf3dc 0%,#f8ecd2 100%)}
     <button class="sh-close" id="shClose" aria-label="close">&times;</button>
   </div>
   <div class="sh-meta" id="shMeta"></div>
+  <div class="sh-offer" id="shOffer" hidden></div>
   <div class="sh-floors" id="shFloors"></div>
   <div class="sh-info" id="shInfo"></div>
   <button class="sh-go" id="shGo">وديني هناك</button>
@@ -715,6 +775,7 @@ function applyVb(){
   svcScale();
   svcDotsSize();
   svcTagsPlace();
+  try{ offerPlace() }catch(e){}
 }
 function clampPan(){
   var b=cb(), v=vb;
@@ -1018,7 +1079,7 @@ function svcScan(){
   }
   try{ svcScale() }catch(e){}
   try{ svcTags() }catch(e){}
-  try{ requestAnimationFrame(function(){ svcScale(); svcTagsPlace(); }) }catch(e){}
+  try{ requestAnimationFrame(function(){ svcScale(); svcTagsPlace(); offerPlace(); }) }catch(e){}
 }
 /* a visible name over every service icon: without it a small pictogram is just a red speck */
 /* our own marker, so a service is never a speck the plan happens to draw faintly */
@@ -1316,6 +1377,7 @@ function showSheet(si,ui){
     for(var oi=0;oi<oldL.length;oi++){ oldL[oi].parentNode.removeChild(oldL[oi]) }
   }catch(e){}
   $('#shName').textContent=dsp(st.n);
+  offerCard(si);
   var meta=$('#shMeta'); meta.innerHTML='';
   var fl=$('#shFloors'); fl.innerHTML='';
   var info=$('#shInfo'); if(info) info.innerHTML='';
@@ -1860,6 +1922,8 @@ function applyLang(){
   }
   renderChips();
   try{ renderCats() }catch(e){}
+  try{ renderOffers() }catch(e){}
+  try{ offerSetLevel(OFFEL.lvl||0) }catch(e){}
   if(sel) showSheet(sel.si,sel.ui);
   if(results.classList.contains('on')) renderResults(search(q.value));
 }
@@ -4007,8 +4071,7 @@ var SVCCATS=[
  {id:'svcbaby', ar:'حضانة أطفال', en:'Baby care', svc:'babycare'},
  {id:'svcinfo', ar:'استعلامات', en:'Information', svc:'info'}
 ];
-var CATS=SVCCATS.concat([
-
+var CATS=[{id:'offers', ar:'عروض', en:'Offers'}].concat(SVCCATS).concat([
  {id:'atm', ar:'صرافات', en:'ATMs'},
  {id:'food', ar:'أكل وشرب', en:'Food & drink', kw:['cafe','caff','coffee','espresso','starbucks','dunkin','donut','pizza','burger','kfc','mcdonald','hardee','subway','sushi','restaurant','grill','kitchen','bakery','patisserie','sweet','juice','smoothie','crepe','waffle','shawarma','koshary','feteer','kebab','chicken','gelato','ice cream','baskin','chocolate','boba','مطعم','كافيه','قهوة','حلويات','عصير','فطير','مشويات','فراخ','شاورما']},
  {id:'mobile', ar:'موبايلات', en:'Phones & tech', kw:['mobile','phone','samsung','huawei','xiaomi','oppo','vivo','realme','nokia','lenovo','laptop','computer','electronic','electronics','sony','canon','nikon','jbl','anker','istore','smart','tech','radio','btc','b.tech','موبايل','إلكترون','الكترون']},
@@ -4084,14 +4147,207 @@ function catInit(){
   });
 }
 function catName(c){ return (lang==='ar')?c.ar:c.en }
+
+/* ---------- shop offers (trial) ----------
+   Every shop below is a real shop that the plan draws; the offers themselves are made up
+   for this trial and every card says so. */
+var OFFERS=[
+ {u:'K1_store_19',  pct:'25', ar:'خصم ٢٥٪ على الملابس الشتوية', dar:'على الملابس الشتوية', en:'25% off winter clothing', den:'on winter clothing'},
+ {u:'K1_store_299', pct:'30', ar:'خصم ٣٠٪ على الأجهزة الرياضية', dar:'على الأجهزة الرياضية', en:'30% off fitness gear', den:'on fitness gear'},
+ {u:'K1_store_62',  pct:'20', ar:'خصم ٢٠٪ على الألعاب', dar:'على الألعاب', en:'20% off toys', den:'on toys'},
+ {u:'K1_store_33',  pct:'40', ar:'خصم ٤٠٪ على التشكيلة الصيفية', dar:'على التشكيلة الصيفية', en:'40% off the summer collection', den:'on the summer collection'},
+ {u:'K1_store_126', pct:'15', ar:'خصم ١٥٪ + شنطة هدية', dar:'+ شنطة هدية', en:'15% off + a free gift bag', den:'+ a free gift bag'},
+ {u:'K1_store_73',  pct:'10', ar:'خصم ١٠٪ على الموبايلات', dar:'على الموبايلات', en:'10% off phones', den:'on phones'},
+ {u:'K1_store_04',  pct:'20', ar:'خصم ٢٠٪ على المشروبات الساخنة بعد ٨ مساءً', dar:'على المشروبات الساخنة بعد ٨ مساءً', en:'20% off hot drinks after 8 pm', den:'on hot drinks after 8 pm'},
+ {u:'K1_store_130', pct:'25', ar:'خصم ٢٥٪ على علب الشوكولاتة', dar:'على علب الشوكولاتة', en:'25% off chocolate boxes', den:'on chocolate boxes'}
+];
+var OFFERU={};
+OFFERS.forEach(function(o){ OFFERU[o.u]=o });
+function offerFor(si){
+  var st=STORES[si]; if(!st||!st.u) return null;
+  for(var i=0;i<st.u.length;i++){ var o=OFFERU[st.u[i].i]; if(o) return o }
+  return null;
+}
+function offerUnit(si){
+  var st=STORES[si]; if(!st||!st.u) return null;
+  for(var i=0;i<st.u.length;i++){ if(OFFERU[st.u[i].i]) return st.u[i] }
+  return null;
+}
+function offerOpen(si){
+  var u=offerUnit(si), ui=0;
+  if(u){ STORES[si].u.forEach(function(x,i){ if(x===u) ui=i }) }
+  try{ results.classList.remove('on') }catch(e){}
+  select(si,ui);
+}
+/* the bubble on the plan: a small amber message over every shop that has an offer.
+   zoomed out it is just the number, zoomed in it shows the offer itself. */
+var OFFEL=[]; OFFEL.floor=null; OFFEL.lvl=null;
+function offerBuild(){
+  var box=document.getElementById('offerTags'); if(!box) return;
+  box.innerHTML=''; OFFEL=[]; OFFEL.floor=floor; OFFEL.lvl=null;
+  if(typeof svg==='undefined'||!svg) return;
+  STORES.forEach(function(st,si){
+    var of=offerFor(si); if(!of) return;
+    var el=null, ui=0;
+    for(var i=0;i<st.u.length;i++){
+      var u=st.u[i];
+      if(!u.i || u.f!==floor) continue;
+      el=svg.querySelector('[id="'+u.i+'"]');
+      if(el){ ui=i; break }
+    }
+    if(!el) return;
+    var b=document.createElement('div');
+    b.className='offbub';
+    var p=document.createElement('span'); p.className='p'; p.dir='auto';
+    var sc=document.createElement('span'); sc.className='s'; sc.dir='auto';
+    b.appendChild(p); b.appendChild(sc);
+    b.onclick=function(ev){ if(ev&&ev.stopPropagation) ev.stopPropagation(); try{ offerOpen(si) }catch(e){} };
+    box.appendChild(b);
+    OFFEL.push({si:si,el:el,ui:ui,node:b,p:p,s:sc,of:of});
+  });
+}
+function offerLevel(){
+  try{ if(fitW>0 && vb && vb.w>0){ var r=fitW/vb.w; return r<1.6?0:(r<3?1:2) } }catch(e){}
+  return 0;
+}
+function offerSetLevel(lvl){
+  var box=document.getElementById('offerTags'); if(!box) return;
+  OFFEL.lvl=lvl;
+  box.className='lvl'+lvl;
+  OFFEL.forEach(function(o){
+    var of=o.of;
+    o.p.textContent=(lang==='ar')?('خصم '+of.pct+'٪'):(of.pct+'% off');
+    o.s.textContent=(lang==='ar')?(of.dar||''):(of.den||'');
+  });
+}
+function offerPlace(){
+  var box=document.getElementById('offerTags'); if(!box) return;
+  if(OFFEL.floor!==floor) offerBuild();
+  if(!OFFEL.length) return;
+  var lvl=offerLevel();
+  if(lvl!==OFFEL.lvl) offerSetLevel(lvl);
+  var wr=wrapRect();
+  /* what a bubble must never sit on: a service name, a service icon, the name pill,
+     or another offer bubble */
+  var obstacles=[];
+  [].slice.call(document.querySelectorAll('#svcTags .svctag, #svcTags .svcico')).forEach(function(t){
+    if(t.style.display==='none') return;
+    var b=t.getBoundingClientRect();
+    if(!b.width&&!b.height) return;
+    obstacles.push({x:b.left-wr.left,y:b.top-wr.top,w:b.width,h:b.height});
+  });
+  var pl=document.getElementById('pill');
+  if(pl && pl.classList.contains('on')){
+    var pb=pl.getBoundingClientRect();
+    obstacles.push({x:pb.left-wr.left,y:pb.top-wr.top,w:pb.width,h:pb.height});
+  }
+  function ov(a,b,pad){
+    return a.x < b.x+b.w+pad && b.x < a.x+a.w+pad && a.y < b.y+b.h+pad && b.y < a.y+a.h+pad;
+  }
+  var placed=[];
+  OFFEL.forEach(function(o){
+    o.node.style.display='';           /* measurable first: a hidden node reports 0 width */
+    o.node.classList.remove('below');
+    var r=null; try{ r=o.el.getBoundingClientRect() }catch(e){}
+    if(!r||(!r.width&&!r.height)){ o.node.style.display='none'; return }
+    var ax=r.left-wr.left, ay=r.top-wr.top, aw=r.width, ah=r.height;
+    var cx=ax+aw/2, cy=ay+ah/2;
+    var w=o.node.offsetWidth||44, h=o.node.offsetHeight||16;
+    /* above the shop first, then below it, then to its sides, then on its corner */
+    var cands=[
+      [cx-w/2, ay-4-h],
+      [cx-w/2, ay+ah+4],
+      [ax+aw+4, cy-h/2],
+      [ax-4-w, cy-h/2],
+      [ax, ay-4-h],
+      [ax+aw-w, ay-4-h],
+      [cx-w/2, ay+ah*0.45-h/2]
+    ];
+    var pick=null, below=false;
+    for(var i=0;i<cands.length;i++){
+      var x=cands[i][0], y=cands[i][1];
+      if(x<2||y<2||x+w>wr.width-2||y+h>wr.height-2) continue;
+      var bx={x:x,y:y,w:w,h:h}, bad=false, k;
+      for(k=0;k<obstacles.length;k++){ if(ov(bx,obstacles[k],2)){ bad=true; break } }
+      if(!bad){ for(k=0;k<placed.length;k++){ if(ov(bx,placed[k],2)){ bad=true; break } } }
+      if(!bad){ pick=bx; below=(i===1); break }
+    }
+    /* no clear spot at this zoom: stay hidden until the user zooms in */
+    if(!pick){
+      if(lvl<2){ o.node.style.display='none'; return }
+      pick={x:Math.max(2,Math.min(cx-w/2,wr.width-w-2)), y:Math.max(2,ay-4-h), w:w, h:h};
+    }
+    /* never let a bubble hang off the edge of the map */
+    pick.x=Math.max(2,Math.min(pick.x,wr.width-w-2));
+    pick.y=Math.max(2,Math.min(pick.y,wr.height-h-2));
+    if(below) o.node.classList.add('below');
+    placed.push(pick);
+    o.node.style.display='';
+    o.node.style.left=(pick.x+w/2)+'px';    /* left/top are the bubble's centre and its bottom edge */
+    o.node.style.top=(pick.y+h)+'px';
+  });
+}
+/* «عروض النهارده»: a strip of the shops that have an offer today */
+function renderOffers(){
+  var box=document.getElementById('offstrip'), rail=document.getElementById('offsRail');
+  if(!box||!rail) return;
+  rail.innerHTML='';
+  var list=[];
+  STORES.forEach(function(st,si){ if(offerFor(si)) list.push(si) });
+  if(!list.length){ box.classList.remove('on'); return }
+  list.sort(function(a,b){
+    var fa=ORDER.indexOf((storeFloors(STORES[a])[0])||''), fb2=ORDER.indexOf((storeFloors(STORES[b])[0])||'');
+    if(fa!==fb2) return fa-fb2;
+    return String(STORES[a].n).localeCompare(String(STORES[b].n),'ar');
+  });
+  var lead=document.createElement('div'); lead.className='offs-lead';
+  var h=document.createElement('b'); h.id='offsTitle'; h.textContent=(lang==='ar')?'عروض النهارده':'Today\u2019s offers';
+  var dm=document.createElement('span'); dm.className='offs-demo'; dm.id='offsDemo'; dm.textContent=(lang==='ar')?'تجريبي':'Demo';
+  lead.appendChild(h); lead.appendChild(dm); rail.appendChild(lead);
+  list.forEach(function(si){
+    var st=STORES[si], of=offerFor(si);
+    var b=document.createElement('button'); b.className='offcard';
+    var pc=document.createElement('span'); pc.className='pc'; pc.textContent=of.pct+'%';
+    b.appendChild(pc);
+    var col=document.createElement('span'); col.className='col';
+    var nm=document.createElement('span'); nm.className='nm'; nm.dir='auto'; nm.textContent=dsp(st.n);
+    var tx=document.createElement('span'); tx.className='tx'; tx.dir='auto'; tx.textContent=(lang==='ar')?of.ar:of.en;
+    col.appendChild(nm); col.appendChild(tx); b.appendChild(col);
+    b.onclick=function(){ try{ offerOpen(si) }catch(e){} };
+    rail.appendChild(b);
+  });
+  box.classList.add('on');
+}
+/* the offer line inside the shop card, always marked as a demo */
+function offerCard(si){
+  var ob=document.getElementById('shOffer'); if(!ob) return;
+  ob.innerHTML=''; ob.hidden=true;
+  var of=offerFor(si); if(!of) return;
+  var t1=document.createElement('div'); t1.className='t1';
+  var pc=document.createElement('span'); pc.className='pc'; pc.textContent=of.pct+'%';
+  var tx=document.createElement('span'); tx.className='tx'; tx.dir='auto';
+  tx.textContent=(lang==='ar')?of.ar:of.en;
+  t1.appendChild(pc); t1.appendChild(tx);
+  var t2=document.createElement('div'); t2.className='t2';
+  t2.textContent=(lang==='ar')
+    ? 'عرض تجريبي (Demo) · مش عرض حقيقي · للتجربة بس'
+    : 'Demo offer · not a real offer · trial only';
+  ob.appendChild(t1); ob.appendChild(t2);
+  ob.hidden=false;
+}
 function renderCats(){
   var box=$('#cats'); if(!box) return;
   box.innerHTML='';
   CATS.forEach(function(c){
     var b=document.createElement('button');
-    b.className='cat'+(activeCat===c.id?' on':'');
+    b.className='cat'+(activeCat===c.id?' on':'')+(c.id==='offers'?' off':'');
     b.textContent=catName(c);
-    b.onclick=function(){ if(c.id==='near') showNearest(); else showCat(c.id) };
+    b.onclick=function(){
+      if(c.id==='near'){ showNearest(); return }
+      /* the offers chip is a switch: tapping it again shows everything again */
+      if(c.id==='offers' && activeCat==='offers'){ activeCat=null; results.classList.remove('on'); renderCats(); return }
+      showCat(c.id);
+    };
     box.appendChild(b);
   });
 }
@@ -4118,6 +4374,8 @@ function renderStoreList(list, countText){
     if(fs.length) fs.forEach(function(k){ var sp=document.createElement('span'); sp.className='fb'; sp.textContent=fshort(k); bd.appendChild(sp) });
     else { var s2=document.createElement('span'); s2.className='fb na'; s2.textContent='—'; bd.appendChild(s2) }
     if(it.d!==undefined && it.d!==null){ var s3=document.createElement('span'); s3.className='fb'; s3.textContent=Math.round(it.d)+' '+(lang==='ar'?'م':'m'); bd.appendChild(s3) }
+    var ofr=offerFor(it.si);
+    if(ofr){ var so=document.createElement('span'); so.className='fb off'; so.textContent=ofr.pct+'%'; bd.appendChild(so) }
     if(userPlaceOf(st)){ var up2=document.createElement('span'); up2.className='fb up'; up2.textContent=addT('userPlace'); bd.appendChild(up2) }
     b.appendChild(bd);
     b.onclick=function(){ results.classList.remove('on'); q.blur(); activeCat=null; renderCats(); select(it.si,it.ui) };
@@ -4128,6 +4386,22 @@ function renderStoreList(list, countText){
 function showCat(id){
   activeCat=id; renderCats();
   var c=CATS.filter(function(x){ return x.id===id })[0]; if(!c) return;
+  if(c.id==='offers'){
+    var ol=[];
+    STORES.forEach(function(st,si){
+      if(!offerFor(si)) return;
+      var ui=0; st.u.forEach(function(u,i){ if(u.f && ui===0) ui=i });
+      var fs=storeFloors(st);
+      ol.push({si:si,ui:ui,fl:fs[0]||null});
+    });
+    ol.sort(function(a,b){
+      var fa=ORDER.indexOf(a.fl), fb2=ORDER.indexOf(b.fl);
+      if(fa!==fb2) return fa-fb2;
+      return String(STORES[a.si].n).localeCompare(String(STORES[b.si].n),'ar');
+    });
+    renderStoreList(ol, ((lang==='ar')?'عروض النهارده':'Today\u2019s offers')+' · '+ol.length+(lang==='ar'?' محل':' stores'));
+    return;
+  }
   if(c.svc){
     if(!SVCALL.length) svcIndexAll();
     var slist=[];
@@ -5241,6 +5515,9 @@ function boot(){
   try{ wkFont() }catch(e){}
   try{ if(instHidden()) $('#installBtn').hidden=true }catch(e){}
   setFloor(floor);
+  try{ renderOffers() }catch(e){}
+  /* the service labels only exist after the first frame: place the offer bubbles once they do */
+  setTimeout(function(){ try{ offerPlace() }catch(e){} },900);
   var h=location.hash||'';
   var mf=/f=([^&]+)/.exec(h), ms=/s=([^&]+)/.exec(h);
   if(mf && FL[mf[1]]){ setFloor(mf[1]) }
@@ -5267,10 +5544,12 @@ function hdrFit(){
     if(h && c){
       if(open){
         hdrH=h.offsetHeight; chpH=c.offsetHeight;
+        h.classList.add('collapsing');
         h.style.height=hdrH+'px'; c.style.height=chpH+'px';
         void h.offsetHeight;
         h.style.height='0px'; c.style.height='0px';
       } else {
+        h.classList.remove('collapsing');
         h.style.height=(hdrH||h.offsetHeight)+'px'; c.style.height=(chpH||c.offsetHeight)+'px';
         setTimeout(function(){ h.style.height=''; c.style.height='' },380);
       }
