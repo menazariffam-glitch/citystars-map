@@ -500,6 +500,9 @@ html[dir=rtl] #offList .orow .go{transform:scaleX(-1);display:inline-block}
 #offerTags.lvl0 .offbub .s,#offerTags.lvl1 .offbub .s{display:none}
 #offerTags.lvl2 .offbub{padding:3px 7px}
 #offerTags.lvl2 .offbub .p{font-size:10.5px}
+#selOv{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;z-index:3;
+  transform:translateZ(0);will-change:transform}
+#selOv .sc{fill:#e8453c;stroke:#fffdf7;stroke-width:4.2;vector-effect:non-scaling-stroke;paint-order:stroke}
 #ver{position:absolute;right:8px;bottom:6px;z-index:6;pointer-events:none;
   font:800 10px/1 system-ui,-apple-system,sans-serif;color:#5b7686;background:rgba(255,255,255,.72);
   border-radius:8px;padding:3px 6px;letter-spacing:.2px}
@@ -570,6 +573,7 @@ body.walkRun #offerTags{display:none}
 
 <main id="mapwrap">
   <svg id="map" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"></svg>
+  <svg id="selOv" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>
   <div class="chips" id="chips" dir="ltr"></div>
   <div id="pill" dir="auto"></div>
   <div id="svcTags" aria-hidden="true"></div>
@@ -684,7 +688,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.6';
+var APP_V='v1.7';
 function verPaint(){ var v=document.getElementById('ver'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -826,6 +830,7 @@ function applyVb(){
   svcTagsPlace();
   try{ offerSync() }catch(e){}
   try{ selReassert() }catch(e){}
+  try{ selOverlay() }catch(e){}
 }
 function clampPan(){
   var b=cb(), v=vb;
@@ -953,7 +958,7 @@ function flatLand(root){
 
 /* ---------- floor ---------- */
 function setFloor(k){
-  floor=k;
+  floor=String(k);
   var f=FL[k];
   svg.innerHTML=f.svg;
   try{ flatifyMap(svg) }catch(e){}
@@ -975,7 +980,7 @@ function applySel(){
   if(sel){ st=STORES[sel.si] }
   if(st && st.u){
     var u=st.u[sel.ui]||st.u[0];
-    if(u && u.f===floor){ st.u.forEach(function(x){ if(x.f===floor && x.i) want[x.i]=1 }) }
+    if(u && sf(u.f,floor)){ st.u.forEach(function(x){ if(sf(x.f,floor) && x.i) want[x.i]=1 }) }
   }
   var cur=svg.querySelectorAll('#stores>.sel');
   for(var i=0;i<cur.length;i++){
@@ -997,6 +1002,7 @@ function applySel(){
     svg.classList.remove('hasSel');
     pill.classList.remove('on');
   }
+  try{ selOverlay() }catch(e){}
 }
 function renderChips(){
   var box=$('#chips'); box.innerHTML='';
@@ -1293,16 +1299,53 @@ function selUnpaint(el){
   if(o.w===null) el.removeAttribute('stroke-width'); else el.setAttribute('stroke-width',o.w);
   if(o.v===null) el.removeAttribute('vector-effect'); else el.setAttribute('vector-effect',o.v);
 }
+function sf(a,b){ return String(a)===String(b) }
+/* the highlight is drawn on its own layer above the map, from the shop's own geometry, so it
+   shows even when the phone's WebView does not repaint the map's SVG (fill / class changes). */
+var SELOVKEY='';
+function selOverlay(){
+  var ov=document.getElementById('selOv'); if(!ov) return;
+  var NSV='http://www.w3.org/2000/svg';
+  var vbS=vb.x+' '+vb.y+' '+vb.w+' '+vb.h;
+  if(ov.getAttribute('viewBox')!==vbS) ov.setAttribute('viewBox',vbS);
+  var ids=[];
+  if(sel){
+    var st=STORES[sel.si];
+    if(st&&st.u){
+      var u=st.u[sel.ui]||st.u[0];
+      if(u&&sf(u.f,floor)){
+        st.u.forEach(function(x){ if(sf(x.f,floor)&&x.i) ids.push(x.i) });
+      }
+    }
+  }
+  var key=floor+'|'+ids.join(',');
+  if(key===SELOVKEY) return;
+  SELOVKEY=key;
+  while(ov.firstChild) ov.removeChild(ov.firstChild);
+  ids.forEach(function(id){
+    var src=svg.querySelector('[id="'+id+'"]'); if(!src) return;
+    var tag=String(src.tagName||'').toLowerCase(), c=document.createElementNS(NSV,tag);
+    if(tag==='polygon') c.setAttribute('points',src.getAttribute('points')||'');
+    else if(tag==='path') c.setAttribute('d',src.getAttribute('d')||'');
+    else if(tag==='rect'||tag==='circle'||tag==='ellipse'){
+      var at=(tag==='rect')?['x','y','width','height','rx','ry']:(tag==='circle')?['cx','cy','r']:['cx','cy','rx','ry'];
+      at.forEach(function(a){ var v=src.getAttribute(a); if(v!==null) c.setAttribute(a,v) });
+    } else return;
+    var tr=src.getAttribute('transform'); if(tr) c.setAttribute('transform',tr);
+    c.setAttribute('class','sc');
+    ov.appendChild(c);
+  });
+}
 /* the highlight lives in the state (sel + floor) and is re-asserted on every render:
    no timers, no observers, no repeated repaint, so it can never blink or drop out. */
 function selReassert(){
   if(!sel) return;
   var st=STORES[sel.si]; if(!st||!st.u) return;
   var u=st.u[sel.ui]||st.u[0];
-  if(!u||u.f!==floor) return;
+  if(!u||!sf(u.f,floor)) return;
   var any=false;
   st.u.forEach(function(x){
-    if(x.f!==floor||!x.i) return;
+    if(!sf(x.f,floor)||!x.i) return;
     var el=svg.querySelector('[id="'+x.i+'"]'); if(!el) return;
     any=true;
     if(!el.classList.contains('sel')) el.classList.add('sel');
@@ -1311,7 +1354,7 @@ function selReassert(){
   if(any && !svg.classList.contains('hasSel')) svg.classList.add('hasSel');
 }
 function clearSel(refit){
-  sel=null; selBox=null;
+  sel=null; selBox=null; SELOVKEY=''; try{ selOverlay() }catch(e){}
   var s=svg.querySelectorAll('#stores>.sel');
   for(var i=0;i<s.length;i++){ s[i].classList.remove('sel'); selUnpaint(s[i]) }
   svg.classList.remove('hasSel');
@@ -1345,13 +1388,13 @@ function select(si,ui){
     showSheet(si,ui);
     return;
   }
-  if(u.f!==floor){
+  if(!sf(u.f,floor)){
     var keepVb={x:vb.x,y:vb.y,w:vb.w,h:vb.h}, keepFloor=floor;
     setFloor(u.f);
     preSelVb={vb:keepVb,floor:keepFloor};
   } else preSelVb=null;
   applySel();                     /* the state is set: one paint, and it stays */
-  var ids=st.u.filter(function(x){return x.f===u.f && x.i}).map(function(x){return x.i});
+  var ids=st.u.filter(function(x){return sf(x.f,u.f) && x.i}).map(function(x){return x.i});
   var box=null;
   ids.forEach(function(id){
     var el=svg.querySelector('[id="'+id+'"]');
