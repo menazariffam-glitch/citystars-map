@@ -686,7 +686,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.12';
+var APP_V='v1.13';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -4529,7 +4529,7 @@ function offersLoad(){
   var sc=document.createElement('script');
   sc.id='offersJsonp';
   sc.src='https://docs.google.com/spreadsheets/d/'+OFFERS_SHEET+'/gviz/tq?sheet='+encodeURIComponent(OFFERS_TAB)+
-         '&tqx=responseHandler:'+cb+'&t='+Date.now();
+         '&tqx=responseHandler:'+cb+'&headers=1&t='+Date.now();
   sc.onerror=function(){ try{ delete window[cb] }catch(e){} };
   document.head.appendChild(sc);
 }
