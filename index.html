@@ -263,8 +263,9 @@ body.walkOpen #mapwrap{margin-bottom:calc(var(--walkh,30vh) + 6px)}
 .wk-sub{font-size:calc(12.5px * var(--wfs,1));color:var(--muted);margin-top:3px}
 .wk-prog{display:flex;align-items:center;gap:8px;margin-top:10px}
 .wk-prog span{font-size:calc(10.5px * var(--wfs,1));font-weight:700;color:var(--muted);white-space:nowrap}
-.hd-arrow{display:flex;align-items:center;gap:7px;min-width:0;margin:0 2px;flex:1 1 auto;justify-content:center;
-  background:#eef5fa;border:1px solid #cfe2ee;border-radius:13px;padding:5px 9px;min-height:40px}
+.hd-arrow{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  min-width:0;flex:0 0 auto;margin:0;margin-inline-start:auto;
+  width:68px;height:68px;background:#eef5fa;border:1px solid #cfe2ee;border-radius:16px;padding:4px}
 .hd-arrow[hidden]{display:none !important}
 header,header *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #svcTags{position:absolute;inset:0;pointer-events:none;z-index:7;overflow:hidden}
@@ -275,8 +276,9 @@ header,header *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:
 .svctag{position:absolute;transform:translate(-50%,-150%);background:rgba(255,253,247,.94);
   border:1px solid #e6ddc9;color:var(--navy);font-size:10px;font-weight:800;line-height:1.2;
   padding:1px 5px;border-radius:7px;white-space:nowrap;box-shadow:0 1px 3px rgba(11,22,32,.12)}
-.hd-arrow svg{width:34px;height:34px;display:block;flex:0 0 auto;transition:transform .2s linear}
-.hd-arrow span{font-size:calc(12.5px * var(--wfs,1));font-weight:800;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hd-arrow svg{width:38px;height:38px;display:block;flex:0 0 auto;transition:transform .2s linear}
+.hd-arrow span{font-size:calc(10.5px * var(--wfs,1));font-weight:800;color:var(--navy);white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;max-width:100%;text-align:center}
 .wk-src{font-size:calc(10px * var(--wfs,1));font-weight:700;color:var(--muted);text-align:center;margin:2px 0 0}
 .wk-bar{flex:1;height:5px;border-radius:4px;background:#e8eff5;overflow:hidden}
 .wk-bar i{display:block;height:100%;width:0;background:var(--blue);transition:width .2s}
@@ -918,20 +920,35 @@ function setFloor(k){
   try{ applySel() }catch(e){}
 }
 /* put the highlight back on the selected unit for whatever floor is now on screen */
+/* idempotent on purpose: re-running it must not blink the shape, so the unit that is already
+   selected is left completely alone */
 function applySel(){
-  var old=svg.querySelectorAll('#stores>.sel');
-  for(var i=0;i<old.length;i++){ old[i].classList.remove('sel'); selUnpaint(old[i]) }
-  svg.classList.remove('hasSel');
-  if(!sel) return;
-  var st=STORES[sel.si]; if(!st||!st.u) return;
-  var u=st.u[sel.ui]||st.u[0]; if(!u||u.f!==floor) return;
+  var want={}, st=null;
+  if(sel){ st=STORES[sel.si] }
+  if(st && st.u){
+    var u=st.u[sel.ui]||st.u[0];
+    if(u && u.f===floor){ st.u.forEach(function(x){ if(x.f===floor && x.i) want[x.i]=1 }) }
+  }
+  var cur=svg.querySelectorAll('#stores>.sel');
+  for(var i=0;i<cur.length;i++){
+    if(!want[cur[i].id]){ cur[i].classList.remove('sel'); selUnpaint(cur[i]) }
+  }
   var n=0;
-  st.u.forEach(function(x){
-    if(x.f!==floor||!x.i) return;
-    var el=svg.querySelector('[id="'+x.i+'"]');
-    if(el){ el.classList.add('sel'); selPaint(el); n++ }
-  });
-  if(n){ svg.classList.add('hasSel'); pill.textContent=dsp(st.n); pill.classList.add('on'); placePill() }
+  for(var id in want){
+    if(!Object.prototype.hasOwnProperty.call(want,id)) continue;
+    var el=svg.querySelector('[id="'+id+'"]');
+    if(!el) continue;
+    if(!el.classList.contains('sel')) el.classList.add('sel');
+    selPaint(el);
+    n++;
+  }
+  if(n && st){
+    svg.classList.add('hasSel');
+    pill.textContent=dsp(st.n); pill.classList.add('on'); placePill();
+  } else {
+    svg.classList.remove('hasSel');
+    pill.classList.remove('on');
+  }
 }
 function renderChips(){
   var box=$('#chips'); box.innerHTML='';
@@ -1213,10 +1230,12 @@ function svcCard(s){
 function selPaint(el){
   if(!el) return;
   if(!el.__selOf) el.__selOf={f:el.getAttribute('fill'),s:el.getAttribute('stroke'),w:el.getAttribute('stroke-width'),v:el.getAttribute('vector-effect')};
-  el.setAttribute('fill','#e8453c');
-  el.setAttribute('stroke','#fffdf7');
-  el.setAttribute('stroke-width','4.2');
-  el.setAttribute('vector-effect','non-scaling-stroke');
+  /* only touch the DOM when the value really changes: re-setting the same fill repaints the
+     shape and that is what made the red blink */
+  if(el.getAttribute('fill')!=='#e8453c') el.setAttribute('fill','#e8453c');
+  if(el.getAttribute('stroke')!=='#fffdf7') el.setAttribute('stroke','#fffdf7');
+  if(el.getAttribute('stroke-width')!=='4.2') el.setAttribute('stroke-width','4.2');
+  if(el.getAttribute('vector-effect')!=='non-scaling-stroke') el.setAttribute('vector-effect','non-scaling-stroke');
 }
 function selUnpaint(el){
   if(!el||!el.__selOf) return;
@@ -3170,10 +3189,16 @@ function wkFacing(){
 function wkHeadArrow(rot,txt){
   var box=$('#hdArrow'), sv=$('#hdArrowSvg'), tx=$('#hdArrowTxt');
   if(!box||!sv||!tx) return;
-  if(!WKR||txt===null){ box.hidden=true; tx.textContent=''; return }
+  if(txt===null||txt===undefined){ box.hidden=true; tx.textContent=''; return }
   box.hidden=false;
   sv.style.transform='rotate('+rot.toFixed(1)+'deg)';
   tx.textContent=txt;
+}
+function wkDirShort(b){
+  var ar=['شمال','شمال شرق','شرق','جنوب شرق','جنوب','جنوب غرب','غرب','شمال غرب'];
+  var en=['north','NE','east','SE','south','SW','west','NW'];
+  var i=Math.round((((b%360)+360)%360)/45)%8;
+  return (lang==='ar')?ar[i]:en[i];
 }
 function wkDirName(b){
   var ar=['شمال','شمال شرق','شرق','جنوب شرق','جنوب','جنوب غرب','غرب','شمال غرب'];
@@ -3181,8 +3206,15 @@ function wkDirName(b){
   var i=Math.round((((b%360)+360)%360)/45)%8;
   return (lang==='ar'?'اتجه ':'head ')+((lang==='ar')?ar[i]:en[i]);
 }
+/* outside a walk the square is a compass: it shows where north is, and with no compass at all
+   it simply says the map is north-up. It never goes blank. */
+function hdNorth(){
+  var h=mcHead();
+  if(h!==null) wkHeadArrow(-h, (lang==='ar')?'الشمال':'north');
+  else wkHeadArrow(0, (lang==='ar')?'الشمال فوق':'north up');
+}
 function wkArrow(){
-  if(!WKR){ wkHeadArrow(0,null); return }
+  if(!WKR){ hdNorth(); return }
   var el=$('#wkArrow'), lbl=$('#wkArrowLbl');
   var s=WKR.steps[WKR.i], f=wkFacing(), rot=0;
   if(f!==null) rot=((s.bearing-f+540)%360)-180;
@@ -3193,12 +3225,14 @@ function wkArrow(){
     lbl.textContent=(lang==='ar'?'مفيش بوصلة':'no compass');
     /* no compass on this phone: the header still carries the route's own direction on the map,
        so the arrow never disappears on a walk */
-    wkHeadArrow(((s.bearing%360)+360)%360, wkDirName(s.bearing));
+    wkHeadArrow(((s.bearing%360)+360)%360, wkDirShort(s.bearing));
     return }
   if(a<18) lbl.textContent=wt('fwd');
   else if(a>150) lbl.textContent=(lang==='ar'?'لف ورا':'turn around');
   else lbl.textContent=(rot>0?wt('turnR'):wt('turnL'))+' '+Math.round(a)+'°';
-  wkHeadArrow(rot,lbl.textContent);
+  /* the square is small: it gets one short word, the panel keeps the full sentence */
+  var shrt=(a<18)?((lang==='ar')?'قدامك':'ahead'):(a>150)?((lang==='ar')?'لف ورا':'turn back'):((rot>0)?((lang==='ar')?'يمين':'right'):((lang==='ar')?'يسار':'left'));
+  wkHeadArrow(rot,shrt);
 }
 
 /* ---------- steps counting ---------- */
@@ -5201,6 +5235,7 @@ function mcDraw(){
     txt.textContent=(st==='unstable')?T.cal:T.off;
     el.classList.add('off');
   }
+  if(!WKR){ try{ hdNorth() }catch(e){} }
 }
 var mcLastTap=0;
 function mcTap(){
