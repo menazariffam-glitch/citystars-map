@@ -686,7 +686,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.9';
+var APP_V='v1.10';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -4327,7 +4327,8 @@ var OFFERU={};
 /* offers live in the user's own Firebase Realtime DB (the same project as the challenge rooms).
    Each offer: {unit, pct, ar, en, until}. No until = stays open; once until passes the offer
    drops out of the map, the strip, the list and the shop card on its own. */
-var OFFERS_FB='https://roster-6ee8f-default-rtdb.europe-west1.firebasedatabase.app';
+var OFFERS_SHEET='1oD-j1sBc41810z5yR_oC4Qs2BDoaLa4FqG8lyv71L9k';
+var OFFERS_TAB='offers';
 function offerToday(){ var d=new Date(); return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2) }
 function offerLive(o){ if(!o) return false; var u=String(o.until||'').slice(0,10); if(!u) return true; return u>=offerToday() }
 function offerIdx(){
@@ -4362,14 +4363,44 @@ function offersApply(obj){
   }
   OFFERS=out; offersRefresh(); return out.length;
 }
-function offersLoad(){
-  if(!OFFERS_FB) return;
-  fetch(OFFERS_FB+'/offers.json?t='+Date.now(),{cache:'no-store'})
-    .then(function(r){ if(!r.ok) throw 0; return r.json() })
-    .then(function(j){ if(j&&typeof j==='object') offersApply(j) })
-    .catch(function(){});
+function offersCell(c){ var v=(c&&c.v!=null)?c.v:''; return String(v) }
+function offersDate(v){
+  var t=String(v||'');
+  var m=t.match(/^Date\((\d+),(\d+),(\d+)\)/);
+  if(m) return m[1]+'-'+('0'+(parseInt(m[2],10)+1)).slice(-2)+'-'+('0'+m[3]).slice(-2);
+  return t.slice(0,10);
 }
-setInterval(function(){ try{ if(OFFEL.day && OFFEL.day!==offerToday()){ OFFEL.day=offerToday(); offersRefresh() } }catch(e){} },60000);
+function offersApplyRows(rows){
+  var out=[];
+  (rows||[]).forEach(function(c){
+    var unit=offersCell(c[0]).trim(); if(!unit) return;
+    if(unit.toLowerCase()==='shop') return;
+    out.push({u:unit, pct:offersCell(c[1]).replace(/[^0-9.]/g,''), until:offersDate(offersCell(c[4])),
+              ar:offersCell(c[2]), dar:offersCell(c[2]), en:offersCell(c[3]), den:offersCell(c[3])});
+  });
+  if(out.length){ OFFERS=out; offersRefresh(); }
+  return out.length;
+}
+function offersLoad(){
+  if(!OFFERS_SHEET) return;
+  var cb='__csmOffers'+String(Date.now()).slice(-6);
+  window[cb]=function(res){
+    try{
+      var rows=[], t=res&&res.table;
+      if(t&&t.rows){ t.rows.forEach(function(r){ rows.push(r.c||[]) }) }
+      offersApplyRows(rows);
+    }catch(e){}
+    try{ delete window[cb] }catch(e){}
+    try{ var sc=document.getElementById('offersJsonp'); if(sc&&sc.parentNode) sc.parentNode.removeChild(sc) }catch(e){}
+  };
+  var sc=document.createElement('script');
+  sc.id='offersJsonp';
+  sc.src='https://docs.google.com/spreadsheets/d/'+OFFERS_SHEET+'/gviz/tq?sheet='+encodeURIComponent(OFFERS_TAB)+
+         '&tqx=responseHandler:'+cb+'&t='+Date.now();
+  sc.onerror=function(){ try{ delete window[cb] }catch(e){} };
+  document.head.appendChild(sc);
+}
+setTimeout(offersLoad,900);setInterval(function(){ try{ if(OFFEL.day && OFFEL.day!==offerToday()){ OFFEL.day=offerToday(); offersRefresh() } }catch(e){} },60000);
 function offerFor(si){
   var st=STORES[si]; if(!st||!st.u) return null;
   for(var i=0;i<st.u.length;i++){ var o=OFFERU[st.u[i].i]; if(o) return o }
