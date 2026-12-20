@@ -686,7 +686,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.16';
+var APP_V='v1.17';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -706,7 +706,7 @@ function statOpen(){
 function statOffersBtn(ar,body){
   var ob=document.createElement('button'); ob.className='add-go'; ob.style.marginTop='10px';
   ob.textContent=ar?'العروض':'Offers';
-  ob.onclick=function(){ wkModalClose(); try{ offersAdmin() }catch(e){ var _d=document.createElement('div'); _d.id='offErr'; _d.style.cssText='position:fixed;top:0;left:0;z-index:99999;background:#fff;color:#900;font-size:12px;padding:6px;max-width:90vw'; _d.textContent='ERR '+e.message; document.body.appendChild(_d); } };
+  ob.onclick=function(){ wkModalClose(); try{ offersAdmin() }catch(e){} };
   body.appendChild(ob);
 }
 function statShow(){
@@ -4447,6 +4447,29 @@ function offersAdmin(){
     for(var i=0;i<kids.length;i++){ kids[i].style.background='' }
     if(btn) btn.style.background='#fdf3d8';
     fillFromShop(si);
+  }
+  function offNorm(v){
+    return String(v||'').toLowerCase()
+      .replace(/[\u064b-\u0652\u0670\u0640]/g,'')
+      .replace(/[\u0623\u0625\u0622\u0671]/g,'\u0627')
+      .replace(/\u0649/g,'\u064a').replace(/\u0629/g,'\u0647')
+      .replace(/[^0-9a-z\u0600-\u06ff]+/g,' ')
+      .replace(/\s+/g,' ').trim();
+  }
+  function offHay(st){
+    var parts=[offNorm(st.n)];
+    try{ parts.push(offNorm(arName(st.n))) }catch(e){}
+    try{ parts.push(offNorm(latToAr(st.n))) }catch(e){}
+    return parts.join(' ').replace(/\s+/g,' ');
+  }
+  function addRow(si){
+    var st=STORES[si];
+    var btn=document.createElement('button'); btn.type='button';
+    btn.style.cssText='display:block;width:100%;text-align:start;padding:9px 11px;border:0;background:#fff;border-bottom:1px solid #f0ead9;font:inherit;font-size:calc(14px * var(--wfs,1))';
+    var of=offerFor(si);
+    btn.textContent=dsp(st.n)+(of?'  ·  '+(of.pct+'%'):'');
+    btn.onclick=function(){ pick(si,btn) };
+    lst.appendChild(btn);
   }
   function build(){
     lst.innerHTML='';
