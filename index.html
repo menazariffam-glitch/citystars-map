@@ -814,6 +814,7 @@ function applyVb(){
   svcDotsSize();
   svcTagsPlace();
   try{ offerSync() }catch(e){}
+  try{ selReassert() }catch(e){}
 }
 function clampPan(){
   var b=cb(), v=vb;
@@ -1281,29 +1282,23 @@ function selUnpaint(el){
   if(o.w===null) el.removeAttribute('stroke-width'); else el.setAttribute('stroke-width',o.w);
   if(o.v===null) el.removeAttribute('vector-effect'); else el.setAttribute('vector-effect',o.v);
 }
-/* the highlight is re-asserted a few times right after a shop opens, and again whenever the
-   store layer is redrawn under it: on a phone something re-renders just after the tap and the
-   red flashed on and off. */
-var selGuard=false;
-function selKeep(){
-  if(selGuard) return;
-  selGuard=true;
-  try{ if(sel) applySel() }catch(e){}
-  setTimeout(function(){ selGuard=false },90);
+/* the highlight lives in the state (sel + floor) and is re-asserted on every render:
+   no timers, no observers, no repeated repaint, so it can never blink or drop out. */
+function selReassert(){
+  if(!sel) return;
+  var st=STORES[sel.si]; if(!st||!st.u) return;
+  var u=st.u[sel.ui]||st.u[0];
+  if(!u||u.f!==floor) return;
+  var any=false;
+  st.u.forEach(function(x){
+    if(x.f!==floor||!x.i) return;
+    var el=svg.querySelector('[id="'+x.i+'"]'); if(!el) return;
+    any=true;
+    if(!el.classList.contains('sel')) el.classList.add('sel');
+    selPaint(el);
+  });
+  if(any && !svg.classList.contains('hasSel')) svg.classList.add('hasSel');
 }
-function selHold(){
-  [60,180,420,900,1600,2400].forEach(function(t){ setTimeout(selKeep,t) });
-}
-try{
-  var __storesEl=svg.querySelector('#stores');
-  if(__storesEl && window.MutationObserver){
-    new MutationObserver(function(){
-      if(!sel) return;
-      if(!document.body.classList.contains('sheetOpen')) return;
-      selKeep();
-    }).observe(__storesEl,{childList:true,subtree:true,attributes:true,attributeFilter:['class','fill','stroke']});
-  }
-}catch(e){}
 function clearSel(refit){
   sel=null; selBox=null;
   var s=svg.querySelectorAll('#stores>.sel');
@@ -1344,25 +1339,19 @@ function select(si,ui){
     setFloor(u.f);
     preSelVb={vb:keepVb,floor:keepFloor};
   } else preSelVb=null;
-  var old=svg.querySelectorAll('#stores>.sel');
-  for(var i=0;i<old.length;i++){ old[i].classList.remove('sel'); selUnpaint(old[i]) }
+  applySel();                     /* the state is set: one paint, and it stays */
   var ids=st.u.filter(function(x){return x.f===u.f && x.i}).map(function(x){return x.i});
   var box=null;
   ids.forEach(function(id){
     var el=svg.querySelector('[id="'+id+'"]');
     if(!el) return;
-    el.classList.add('sel'); selPaint(el);
     var b=el.getBBox();
     box=box? {x:Math.min(box.x,b.x),y:Math.min(box.y,b.y),
               x2:Math.max(box.x2,b.x+b.width),y2:Math.max(box.y2,b.y+b.height)}
            : {x:b.x,y:b.y,x2:b.x+b.width,y2:b.y+b.height};
   });
-  svg.classList.add('hasSel');
-  pill.textContent=dsp(st.n);
-  pill.classList.add('on');
   selBox=box;
   showSheet(si,ui);
-  selHold();
   if(box) animateTo(focusVb(box.x,box.y,box.x2-box.x,box.y2-box.y,0.5),520);
   else placePill();
 }
@@ -1575,7 +1564,6 @@ function showSheet(si,ui){
       try{
         if(selBox && document.body.classList.contains('sheetOpen'))
           animateTo(focusVb(selBox.x,selBox.y,selBox.x2-selBox.x,selBox.y2-selBox.y,0.5),320);
-        applySel();
       }catch(e){}
     },180);
   }catch(e){}
