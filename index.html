@@ -452,15 +452,46 @@ body.walkRun main{background:linear-gradient(180deg,#fdf3dc 0%,#f8ecd2 100%)}
 .wk-vwrap .mic.off{opacity:.55}
 
 /* ---------- shop offers (trial feature) ---------- */
-#offerTags{position:absolute;inset:0;pointer-events:none;z-index:8;overflow:hidden}
+#offList{position:fixed;inset:0;z-index:120;display:none}
+#offList.on{display:block}
+#offList .bd{position:absolute;inset:0;background:rgba(8,26,38,.42)}
+#offList .sh{position:absolute;left:0;right:0;bottom:0;max-height:74%;background:#fffdf7;border-radius:20px 20px 0 0;
+  box-shadow:0 -8px 26px rgba(6,42,62,.28);padding:10px 12px 16px;display:flex;flex-direction:column}
+#offList .grab{width:44px;height:4px;border-radius:3px;background:#e2d8c4;margin:2px auto 8px}
+#offList h3{margin:0 0 8px;font:800 16px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#0b2230;
+  display:flex;align-items:center;gap:8px}
+#offList .demo{font:800 9.5px/1 system-ui,sans-serif;background:#ffb300;color:#3d2a00;border-radius:7px;padding:3px 6px}
+#offList .x{margin-inline-start:auto;width:28px;height:28px;border-radius:50%;background:#eef2f6;border:0;
+  font:700 15px/1 system-ui,sans-serif;color:#37576b}
+#offList .lst{overflow:auto;display:flex;flex-direction:column;gap:7px;-webkit-overflow-scrolling:touch;padding-bottom:2px}
+#offList .orow{display:flex;align-items:center;gap:9px;background:#fff;border:1px solid #efe7d6;border-radius:14px;
+  padding:8px 9px;width:100%;text-align:start;font-family:inherit}
+#offList .orow .pc{flex:0 0 auto;background:#ffb300;color:#3d2a00;font:800 11px/1 system-ui,sans-serif;border-radius:9px;
+  padding:6px 7px;min-width:38px;text-align:center}
+#offList .orow .col{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+#offList .orow .nm{font:800 12.5px/1.2 system-ui,sans-serif;color:#0b2230;display:flex;align-items:center;gap:6px}
+#offList .orow .fl{font:800 9px/1 system-ui,sans-serif;color:#0e78a8;background:#eaf4fb;border-radius:6px;padding:2px 5px}
+#offList .orow .tx{font:600 10.5px/1.25 system-ui,sans-serif;color:#5a6b76;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#offList .orow .go{flex:0 0 auto;color:#9fb2bd;font:800 13px/1 system-ui,sans-serif}
+html[dir=rtl] #offList .orow .go{transform:scaleX(-1);display:inline-block}
+#offerTags{position:absolute;inset:0;pointer-events:none;z-index:8;overflow:visible;transform-origin:0 0}
+.offwrap{position:absolute;width:0;height:0;transform-origin:0 0;pointer-events:none}
+.offwrap .offtail{position:absolute;left:0;bottom:0;width:1.6px;height:16px;margin-left:-.8px;background:#6b4400;border-radius:1px}
+.offwrap .offdot{position:absolute;left:0;bottom:0;width:6px;height:6px;margin:0 0 -3px -3px;border-radius:50%;background:#6b4400;box-shadow:0 0 0 1.5px #fffdf7}
+.offwrap.below .offtail{bottom:auto;top:0}
+.offwrap.below .offdot{bottom:auto;top:0;margin:-3px 0 0 -3px}
+.offwrap .offbub{position:absolute;left:0;bottom:16px;transform:translateX(-50%)}
+.offwrap.below .offbub{bottom:auto;top:16px}
+.offmark{position:absolute;transform-origin:0 0;background:#ffb300;color:#3d2a00;border:1.3px solid #fffdf7;
+  border-radius:50%;width:14px;height:14px;display:flex;align-items:center;justify-content:center;
+  font:800 8px/1 system-ui,-apple-system,sans-serif;box-shadow:0 1px 3px rgba(0,0,0,.3);pointer-events:none}
 .offbub{position:absolute;transform:translate(-50%,-100%);background:#ffb300;color:#3d2a00;
   border:1.6px solid #fffdf7;border-radius:9px;padding:2px 6px;display:flex;flex-direction:column;
   align-items:center;gap:1px;box-shadow:0 2px 5px rgba(0,0,0,.28);pointer-events:auto;cursor:pointer;
   white-space:nowrap;line-height:1.15}
-.offbub::after{content:'';position:absolute;bottom:-5px;left:50%;margin-left:-4px;width:0;height:0;
-  border:4px solid transparent;border-top-color:#ffb300;border-bottom:0}
+.offbub::after{content:none}
 .offbub:active{filter:brightness(.93)}
-.offbub.below::after{bottom:auto;top:-5px;border:4px solid transparent;border-top:0;border-bottom-color:#ffb300}
+
 .offbub .p{font:800 9.5px/1.1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 .offbub .s{font:800 9px/1.15 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;max-width:150px;
   overflow:hidden;text-overflow:ellipsis}
@@ -782,7 +813,7 @@ function applyVb(){
   svcScale();
   svcDotsSize();
   svcTagsPlace();
-  try{ offerPlace() }catch(e){}
+  try{ offerSync() }catch(e){}
 }
 function clampPan(){
   var b=cb(), v=vb;
@@ -4270,12 +4301,48 @@ function offerOpen(si){
   try{ results.classList.remove('on') }catch(e){}
   select(si,ui);
 }
+/* «عروض»: the full list of shops that have an offer; a row opens the shop on the map */
+function offerListBuild(){
+  var box=document.getElementById('offListLst'); if(!box) return;
+  box.innerHTML='';
+  var t=document.getElementById('offListTitle');
+  if(t) t.textContent=(lang==='ar')?'العروض النهارده':'Today\u2019s offers';
+  var dm=document.getElementById('offListDemo');
+  if(dm) dm.textContent=(lang==='ar')?'تجريبي':'Demo';
+  var list=[];
+  STORES.forEach(function(st,si){ if(offerFor(si)) list.push(si) });
+  list.sort(function(a,b){
+    return (parseFloat(offerFor(b).pct)||0)-(parseFloat(offerFor(a).pct)||0);
+  });
+  list.forEach(function(si){
+    var st=STORES[si], of=offerFor(si);
+    var r=document.createElement('button'); r.className='orow'; r.type='button';
+    var pc=document.createElement('span'); pc.className='pc'; pc.textContent=of.pct+'%';
+    var col=document.createElement('span'); col.className='col';
+    var nm=document.createElement('span'); nm.className='nm';
+    var nmt=document.createElement('span'); nmt.dir='auto'; nmt.textContent=dsp(st.n);
+    var fl=document.createElement('span'); fl.className='fl';
+    var f0=(storeFloors(st)[0])||'1';
+    fl.textContent=floorTag(f0);
+    nm.appendChild(nmt); nm.appendChild(fl);
+    var tx=document.createElement('span'); tx.className='tx'; tx.dir='auto';
+    tx.textContent=(lang==='ar')?of.ar:of.en;
+    col.appendChild(nm); col.appendChild(tx);
+    var go=document.createElement('span'); go.className='go'; go.textContent='\u203a';
+    r.appendChild(pc); r.appendChild(col); r.appendChild(go);
+    r.onclick=function(){ offerListClose(); try{ offerOpen(si) }catch(e){} };
+    box.appendChild(r);
+  });
+}
+function offerListOpen(){ var b=document.getElementById('offList'); if(!b) return; offerListBuild(); b.classList.add('on'); b.setAttribute('aria-hidden','false') }
+function offerListClose(){ var b=document.getElementById('offList'); if(!b) return; b.classList.remove('on'); b.setAttribute('aria-hidden','true') }
+function offerListToggle(){ var b=document.getElementById('offList'); if(!b) return; if(b.classList.contains('on')) offerListClose(); else offerListOpen() }
 /* the bubble on the plan: a small amber message over every shop that has an offer.
    zoomed out it is just the number, zoomed in it shows the offer itself. */
 var OFFEL=[]; OFFEL.floor=null; OFFEL.lvl=null;
 function offerBuild(){
   var box=document.getElementById('offerTags'); if(!box) return;
-  box.innerHTML=''; OFFEL=[]; OFFEL.floor=floor; OFFEL.lvl=null;
+  box.innerHTML=''; OFFEL=[]; OFFEL.floor=floor; OFFEL.lvl=null; OFFEL.s=0; OFFEL.dirty=true;
   if(typeof svg==='undefined'||!svg) return;
   STORES.forEach(function(st,si){
     var of=offerFor(si); if(!of) return;
@@ -4287,14 +4354,18 @@ function offerBuild(){
       if(el){ ui=i; break }
     }
     if(!el) return;
-    var b=document.createElement('div');
-    b.className='offbub';
+    var w=document.createElement('div'); w.className='offwrap';
+    var b=document.createElement('div'); b.className='offbub';
     var p=document.createElement('span'); p.className='p'; p.dir='auto';
     var sc=document.createElement('span'); sc.className='s'; sc.dir='auto';
     b.appendChild(p); b.appendChild(sc);
     b.onclick=function(ev){ if(ev&&ev.stopPropagation) ev.stopPropagation(); try{ offerOpen(si) }catch(e){} };
-    box.appendChild(b);
-    OFFEL.push({si:si,el:el,ui:ui,node:b,p:p,s:sc,of:of});
+    var t=document.createElement('i'); t.className='offtail';
+    var d=document.createElement('i'); d.className='offdot';
+    w.appendChild(t); w.appendChild(d); w.appendChild(b);
+    var mk=document.createElement('div'); mk.className='offmark'; mk.textContent='%';
+    box.appendChild(w); box.appendChild(mk);
+    OFFEL.push({si:si,el:el,ui:ui,node:b,p:p,s:sc,of:of,wrap:w,mark:mk});
   });
 }
 function offerLevel(){
@@ -4311,15 +4382,30 @@ function offerSetLevel(lvl){
     o.s.textContent=(lang==='ar')?(of.dar||''):(of.den||'');
   });
 }
-function offerPlace(){
+function offerSync(){
   var box=document.getElementById('offerTags'); if(!box) return;
   if(OFFEL.floor!==floor) offerBuild();
   if(!OFFEL.length) return;
+  if(typeof vb==='undefined'||!vb) return;
+  var wr=wrapRect();
+  var m=null; try{ m=svg.getScreenCTM() }catch(e){}
+  if(!m) return;
+  var s=m.a;
+  if(!(s>0)) return;
+  var tx=m.e-wr.left, ty=m.f-wr.top;
+  box.style.transform='translate('+tx+'px,'+ty+'px) scale('+s+')';
   var lvl=offerLevel();
   if(lvl!==OFFEL.lvl) offerSetLevel(lvl);
-  var wr=wrapRect();
-  /* what a bubble must never sit on: a service name, a service icon, the name pill,
-     or another offer bubble */
+  if(OFFEL.dirty || !OFFEL.s || Math.abs(s-OFFEL.s)/OFFEL.s>0.012){
+    OFFEL.s=s; OFFEL.dirty=false;
+    try{ offerPlace(s) }catch(e){}
+  }
+}
+/* everything is measured in screen px here, then written once in map units: after that the
+   whole layer rides the map transform, so bubbles never slide behind a pan. */
+function offerPlace(s){
+  var box=document.getElementById('offerTags'); if(!box) return;
+  var wr=wrapRect(), lvl=(OFFEL.lvl||0), k=1/s;
   var obstacles=[];
   [].slice.call(document.querySelectorAll('#svcTags .svctag, #svcTags .svcico')).forEach(function(t){
     if(t.style.display==='none') return;
@@ -4335,47 +4421,48 @@ function offerPlace(){
   function ov(a,b,pad){
     return a.x < b.x+b.w+pad && b.x < a.x+a.w+pad && a.y < b.y+b.h+pad && b.y < a.y+a.h+pad;
   }
-  var placed=[];
-  OFFEL.forEach(function(o){
-    o.node.style.display='';           /* measurable first: a hidden node reports 0 width */
-    o.node.classList.remove('below');
+  /* wide zoom: only the strongest few bubbles; zoomed in: all of them */
+  var list=OFFEL.slice();
+  if(lvl===0) list.sort(function(a,b){ return (parseFloat(b.of.pct)||0)-(parseFloat(a.of.pct)||0) });
+  var cap=(lvl===0?6:99), placed=[], shown=0;
+  list.forEach(function(o){
     var r=null; try{ r=o.el.getBoundingClientRect() }catch(e){}
-    if(!r||(!r.width&&!r.height)){ o.node.style.display='none'; return }
-    var ax=r.left-wr.left, ay=r.top-wr.top, aw=r.width, ah=r.height;
-    var cx=ax+aw/2, cy=ay+ah/2;
-    var w=o.node.offsetWidth||44, h=o.node.offsetHeight||16;
-    /* above the shop first, then below it, then to its sides, then on its corner */
-    var cands=[
-      [cx-w/2, ay-4-h],
-      [cx-w/2, ay+ah+4],
-      [ax+aw+4, cy-h/2],
-      [ax-4-w, cy-h/2],
-      [ax, ay-4-h],
-      [ax+aw-w, ay-4-h],
-      [cx-w/2, ay+ah*0.45-h/2]
-    ];
-    var pick=null, below=false;
-    for(var i=0;i<cands.length;i++){
-      var x=cands[i][0], y=cands[i][1];
-      if(x<2||y<2||x+w>wr.width-2||y+h>wr.height-2) continue;
-      var bx={x:x,y:y,w:w,h:h}, bad=false, k;
-      for(k=0;k<obstacles.length;k++){ if(ov(bx,obstacles[k],2)){ bad=true; break } }
-      if(!bad){ for(k=0;k<placed.length;k++){ if(ov(bx,placed[k],2)){ bad=true; break } } }
-      if(!bad){ pick=bx; below=(i===1); break }
+    if(!r||(!r.width&&!r.height)){ o.wrap.style.display='none'; o.mark.style.display='none'; return }
+    var ax=r.left-wr.left, ay=r.top-wr.top, aw=r.width, ah=r.height, cx=ax+aw/2;
+    /* the little % badge stays on every shop that has an offer */
+    var mu=toUser(cx+wr.left, ay+ah/2+wr.top);
+    o.mark.style.left=mu.x+'px'; o.mark.style.top=mu.y+'px';
+    o.mark.style.transform='scale('+k+') translate(-50%,-50%)';
+    o.mark.style.display='';
+    if(shown>=cap){ o.wrap.style.display='none'; return }
+    var w=o.node.offsetWidth||44, h=o.node.offsetHeight||16, G=8;
+    var cy0=ay+ah*0.5;                       /* the point the tail points at: the shop's own centre */
+    var aboveY=ay-G-h;                        /* bubble bottom edge, just over the shop */
+    var belowY=ay+ah+G;                       /* bubble top edge, just under it */
+    var above={x:cx-w/2, y:aboveY, w:w, h:h};
+    var below={x:cx-w/2, y:belowY, w:w, h:h};
+    function free(bx){
+      if(bx.x<2||bx.y<2||bx.x+bx.w>wr.width-2||bx.y+bx.h>wr.height-2) return false;
+      var k2;
+      for(k2=0;k2<obstacles.length;k2++){ if(ov(bx,obstacles[k2],2)) return false }
+      for(k2=0;k2<placed.length;k2++){ if(ov(bx,placed[k2],2)) return false }
+      return true;
     }
-    /* no clear spot at this zoom: stay hidden until the user zooms in */
-    if(!pick){
-      if(lvl<2){ o.node.style.display='none'; return }
-      pick={x:Math.max(2,Math.min(cx-w/2,wr.width-w-2)), y:Math.max(2,ay-4-h), w:w, h:h};
-    }
-    /* never let a bubble hang off the edge of the map */
-    pick.x=Math.max(2,Math.min(pick.x,wr.width-w-2));
-    pick.y=Math.max(2,Math.min(pick.y,wr.height-h-2));
-    if(below) o.node.classList.add('below');
-    placed.push(pick);
-    o.node.style.display='';
-    o.node.style.left=(pick.x+w/2)+'px';    /* left/top are the bubble's centre and its bottom edge */
-    o.node.style.top=(pick.y+h)+'px';
+    var use=null, down=false;
+    if(free(above)) use=above;
+    else if(free(below)){ use=below; down=true }
+    if(!use){ o.wrap.style.display='none'; return }
+    var tailLen=down?Math.min(96,Math.max(10,belowY-cy0)):Math.min(96,Math.max(10,cy0-(aboveY+h)));
+    var u=toUser(cx+wr.left, cy0+wr.top);
+    o.wrap.style.left=u.x+'px'; o.wrap.style.top=u.y+'px';
+    o.wrap.style.transform='scale('+k+')';
+    o.wrap.classList.toggle('below',down);
+    o.node.style.bottom=down?'auto':tailLen+'px';
+    o.node.style.top=down?tailLen+'px':'auto';
+    var tl=o.wrap.querySelector('.offtail');
+    if(tl){ tl.style.height=tailLen+'px' }
+    o.wrap.style.display='';
+    placed.push(use); shown++;
   });
 }
 /* «عروض النهارده»: a strip of the shops that have an offer today */
@@ -4435,8 +4522,7 @@ function renderCats(){
     b.textContent=catName(c);
     b.onclick=function(){
       if(c.id==='near'){ showNearest(); return }
-      /* the offers chip is a switch: tapping it again shows everything again */
-      if(c.id==='offers' && activeCat==='offers'){ activeCat=null; results.classList.remove('on'); renderCats(); return }
+      if(c.id==='offers'){ offerListToggle(); return }
       showCat(c.id);
     };
     box.appendChild(b);
@@ -5664,5 +5750,14 @@ try{ vMountHeader() }catch(e){}
 boot();
 })();
 </script>
+<div id="offList" aria-hidden="true">
+  <div class="bd" id="offListBd"></div>
+  <div class="sh" role="dialog">
+    <div class="grab"></div>
+    <h3><span id="offListTitle"></span><span class="demo" id="offListDemo"></span>
+      <button class="x" id="offListX" aria-label="close">&#215;</button></h3>
+    <div class="lst" id="offListLst"></div>
+  </div>
+</div>
 </body>
 </html>
