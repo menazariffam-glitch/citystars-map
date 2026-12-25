@@ -702,7 +702,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.25';
+var APP_V='v1.26';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -3215,13 +3215,35 @@ function wkFinishLoc(v, PA, rightSi, kind){
   }
   if(wkAutoStart && wkTo){ wkAutoStart=false; wkStart(); }
 }
+/* the floor a shop really sits on: prefer a floor that has a walking map,
+   so a shop listed on two floors is routed on the one we can walk */
+function wkShopFloor(si){
+  var st=STORES[si]; if(!st||!st.u||!st.u.length) return null;
+  var first=null, nav=null;
+  for(var i=0;i<st.u.length;i++){
+    var x=st.u[i], f=(x.f===null||x.f===undefined||x.f==='')?null:String(x.f);
+    if(!f) continue;
+    if(first===null) first=f;
+    if(nav===null && hasNav(f)) nav=f;
+  }
+  return nav||first;
+}
+function wkNavFloorsLabel(){
+  var out=[];
+  ORDER.forEach(function(f){ if(hasNav(f)) out.push(fshort(f)) });
+  return out.join((lang==='ar')?'، ':', ');
+}
 function wkStartHere(si){
-  var sfl=floorOfSi(si);
-  if(sfl && hasNav(sfl) && String(floor)!==sfl) setFloor(sfl);
-  var st=STORES[si], d=NAVD.dest[String(si)];
+  var st=STORES[si]||{n:''};
+  var sfl=wkShopFloor(si);
+  /* the sheet follows the shop's own floor, not the floor that happens to be on screen */
+  if(sfl && String(floor)!==String(sfl)){ try{ setFloor(sfl) }catch(e){} }
+  /* a route only exists where the walking map exists: never fall back to another floor's graph */
+  var canWalk=!!(sfl && hasNav(sfl));
+  var d=canWalk?NAVD.dest[String(si)]:null;
   var p=(d&&d.c)||null, rect=(d&&d.r)||null;
-  if(!p){
-    /* no walking target recorded for this entry: take its floor-1 outline from the map */
+  if(!p && canWalk && st.u){
+    /* no walking target recorded for this entry: take its outline on the floor now shown */
     var u=null;
     st.u.forEach(function(x){ if(!u && String(x.f)===String(floor) && x.i) u=x });
     if(u){
@@ -3229,15 +3251,27 @@ function wkStartHere(si){
       if(el){ try{ var bb=el.getBBox(); rect=[bb.x,bb.y,bb.width,bb.height]; p=[bb.x+bb.width/2,bb.y+bb.height/2] }catch(e){} }
     }
   }
-  if(!p){
-    wkNote(lang==='ar'?'المحل ده مش متسجل على خريطة المشي (مفيش له مكان على الدور الأول) — اختار محل تاني':'This entry has no spot on the walking map (nothing on floor 1) — pick another shop');
+  var toF=$('#wkTo');
+  if(p){
+    wkTo={name:st.n,p:p,rect:rect,si:si,floor:(sfl||String(floor))};
+    if(toF){ toF.textContent=dsp(st.n); toF.className='wk-pick' }
+    wkAutoStart=true;
+    if(!wkLoc){ try{ wkLocFlow(); return }catch(e){} }
+    wkReady(); wkStart(); return;
+  }
+  /* no route to give: the name still goes in «رايح», and the sheet says why in plain words */
+  wkTo=null;
+  if(toF){ toF.textContent=dsp(st.n); toF.className='wk-pick' }
+  wkReady();
+  if(!sfl){
+    wkNote(lang==='ar'
+      ? 'المحل ده مش مرسوم على خريطة المول (مفيش له شكل على أي دور) — اختار محل تاني'
+      : 'This shop is not drawn on the mall plan (no shape on any floor) — pick another shop');
     return;
   }
-  wkTo={name:st.n,p:p,rect:rect,si:si};
-  var f=$('#wkTo'); if(f){ f.textContent=dsp(st.n); f.className='wk-pick' }
-  wkAutoStart=true;
-  if(!wkLoc){ try{ wkLocFlow(); return }catch(e){} }
-  wkReady(); wkStart();
+  wkNote(lang==='ar'
+    ? (('الدور '+fshort(sfl))+' لسه مفيش عليه خريطة مشي — المشي متاح على أدوار '+wkNavFloorsLabel()+'. الخريطة بقت على دور المحل.')
+    : ('Walking is not mapped on '+wkFloorLabel(sfl)+' yet (walking covers floors '+wkNavFloorsLabel()+'). The map is now on the shop floor.'));
 }
 function wkPickDestAndGo(){
   wkPickStore(function(t){
