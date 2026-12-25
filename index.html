@@ -702,7 +702,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.23';
+var APP_V='v1.24';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -853,6 +853,7 @@ function applyVb(){
   try{ offerSync() }catch(e){}
   try{ selReassert() }catch(e){}
   try{ selOverlay() }catch(e){}
+  try{ namesRefresh() }catch(e){}
 }
 function clampPan(){
   var b=cb(), v=vb;
@@ -979,6 +980,172 @@ function flatLand(root){
 }
 
 /* ---------- floor ---------- */
+/* ---------- shop names written inside the shops ---------- */
+var NAMECV = null, NAMET = null, NAMEFONT = '600 %s px';
+function nameFontFam() {
+  var f = getComputedStyle(document.body).fontFamily || 'sans-serif';
+  return f;
+}
+function nameMeasure(txt, fs) {
+  if (!NAMECV) { NAMECV = document.createElement('canvas').getContext('2d') }
+  NAMECV.font = '600 ' + fs + 'px ' + nameFontFam();
+  return NAMECV.measureText(txt).width;
+}
+function namePxPerUnit() {
+  var w = svg.clientWidth || wrap.clientWidth || 400;
+  return vb.w / w;                       /* user units for one screen px */
+}
+function nameWrap(txt, fs, maxW, maxLines) {
+  var words = String(txt).split(/\s+/), lines = [], cur = '';
+  for (var i = 0; i < words.length; i++) {
+    var t = cur ? cur + ' ' + words[i] : words[i];
+    if (nameMeasure(t, fs) <= maxW) { cur = t; continue }
+    if (cur) { lines.push(cur); cur = words[i]; if (lines.length >= maxLines) return null }
+    else {
+      /* one word wider than the shape: split it at a hyphen or give up */
+      var w = words[i];
+      if (w.indexOf('-') > 0) {
+        var parts = w.split('-'), acc = '';
+        for (var j = 0; j < parts.length; j++) {
+          var tt = acc ? acc + '-' + parts[j] : parts[j];
+          if (nameMeasure(tt, fs) <= maxW) acc = tt;
+          else { if (acc) lines.push(acc + '-'); acc = parts[j]; if (lines.length >= maxLines) return null }
+        }
+        cur = acc;
+      } else return null;
+    }
+  }
+  if (cur) lines.push(cur);
+  if (lines.length > maxLines) return null;
+  return lines;
+}
+function nameObstacles() {
+  var out = [];
+  var sr = svg.getBoundingClientRect();
+  if (!sr.width) return out;
+  var upx0 = vb.w / sr.width;
+  function take(el) {
+    if (!el || !el.getBoundingClientRect) return;
+    var st = null; try { st = getComputedStyle(el) } catch (e) { }
+    if (st && st.display === 'none') return;
+    var r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    if (r.width * upx0 > 160 || r.height * upx0 > 160) return;
+    out.push([vb.x + (r.left - sr.left) * upx0 - 2, vb.y + (r.top - sr.top) * upx0 - 2, r.width * upx0 + 4, r.height * upx0 + 4]);
+  }
+  function sweep(root) {
+    if (!root) return;
+    var els = root.querySelectorAll('path,polygon,rect,circle,ellipse,use,image,line');
+    for (var i = 0; i < els.length; i++) take(els[i]);
+  }
+  sweep(svg.querySelector('#services'));
+  sweep(svg.querySelector('#esc_' + floor));
+  var marks = svg.querySelectorAll('.placemark');
+  for (var m = 0; m < marks.length; m++) take(marks[m]);
+  try {
+    if (typeof SVC !== 'undefined') {
+      Object.keys(SVC).forEach(function (id) { var o = SVC[id]; take(o.ico); take(o.tag) });
+    }
+  } catch (e) { }
+  return out;
+}
+function nameHits(a, b) {
+  return !(a[0] + a[2] < b[0] || b[0] + b[2] < a[0] || a[1] + a[3] < b[1] || b[1] + b[3] < a[1]);
+}
+function nameInside(el, b) {
+  var pts = [
+    [b[0], b[1]], [b[0] + b[2], b[1]], [b[0], b[1] + b[3]], [b[0] + b[2], b[1] + b[3]],
+    [b[0] + b[2] / 2, b[1]], [b[0] + b[2] / 2, b[1] + b[3]],
+    [b[0], b[1] + b[3] / 2], [b[0] + b[2], b[1] + b[3] / 2]
+  ];
+  for (var i = 0; i < pts.length; i++) {
+    var ok = false;
+    try { ok = el.isPointInFill(new DOMPoint(pts[i][0], pts[i][1])) } catch (e) { return false }
+    if (!ok) return false;
+  }
+  return true;
+}
+function namesDraw() {
+  if (typeof STORES === 'undefined') return;
+  var g = svg.querySelector('#shopNames');
+  if (!g) {
+    g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.setAttribute('id', 'shopNames');
+    g.setAttribute('pointer-events', 'none');
+    var anchor = svg.querySelector('#stores');
+    if (anchor && anchor.nextSibling) svg.insertBefore(g, anchor.nextSibling);
+    else svg.appendChild(g);
+  }
+  g.textContent = '';
+  var upx = namePxPerUnit();
+  var obstacles = nameObstacles();
+  var placed = [];
+  var st = svg.querySelector('#stores');
+  if (!st) return;
+  var SIZES = [22, 18, 15, 13, 11.5, 10, 8.5];
+  var made = 0;
+  for (var si = 0; si < STORES.length; si++) {
+    var store = STORES[si], nm = dsp(store.n);
+    if (!nm || nm.length < 2) continue;
+    var units = store.u || [];
+    for (var ui = 0; ui < units.length; ui++) {
+      var u = units[ui];
+      if (!sf(u.f, floor) || !u.i) continue;
+      var el = st.querySelector('[id="' + u.i + '"]');
+      if (!el) continue;
+      var b = null; try { b = el.getBBox() } catch (e) { continue }
+      if (!b || b.width < 26 || b.height < 18) continue;
+      var done = false;
+      for (var k = 0; k < SIZES.length && !done; k++) {
+        var fs = SIZES[k] * upx;
+        if (fs <= 0) continue;
+        var maxW = b.width * 0.86, maxLines = (b.height >= fs * 2.6) ? 2 : 1;
+        var lines = nameWrap(nm, fs, maxW, maxLines);
+        if (!lines) continue;
+        var lh = fs * 1.16;
+        var tw = 0;
+        for (var L = 0; L < lines.length; L++) tw = Math.max(tw, nameMeasure(lines[L], fs));
+        var th = lh * lines.length;
+        if (tw > b.width * 0.9 || th > b.height * 0.86) continue;
+        var cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+        var rect = [cx - tw / 2 - 1.5, cy - th / 2 - 1.5, tw + 3, th + 3];
+        if (!nameInside(el, rect)) continue;
+        var clash = false;
+        for (var o = 0; o < obstacles.length; o++) if (nameHits(rect, obstacles[o])) { clash = true; break }
+        if (!clash) for (var p = 0; p < placed.length; p++) if (nameHits(rect, placed[p])) { clash = true; break }
+        if (clash) continue;
+        var tx = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        tx.setAttribute('text-anchor', 'middle');
+        tx.setAttribute('font-family', nameFontFam());
+        tx.setAttribute('font-weight', '600');
+        tx.setAttribute('font-size', fs.toFixed(2));
+        tx.setAttribute('fill', '#0d2b3e');
+        tx.setAttribute('stroke', '#ffffff');
+        tx.setAttribute('stroke-width', (fs * 0.22).toFixed(2));
+        tx.setAttribute('paint-order', 'stroke');
+        tx.setAttribute('stroke-linejoin', 'round');
+        for (var n = 0; n < lines.length; n++) {
+          var tspan = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
+          tspan.setAttribute('x', cx.toFixed(1));
+          tspan.setAttribute('y', (cy - th / 2 + lh * (n + 0.78)).toFixed(1));
+          tspan.textContent = lines[n];
+          tx.appendChild(tspan);
+        }
+        g.appendChild(tx);
+        placed.push(rect);
+        made++; done = true;
+      }
+    }
+  }
+  return made;
+}
+
+var NAMEREF = null;
+function namesRefresh(){
+  if (NAMEREF) clearTimeout(NAMEREF);
+  NAMEREF = setTimeout(function () { try { namesDraw() } catch (e) { } }, 120);
+}
+
 function setFloor(k){
   floor=String(k);
   navActivate(k);
@@ -994,6 +1161,7 @@ function setFloor(k){
   if(typeof navAttach==='function') navAttach();
   try{ placesDraw() }catch(e){}
   try{ applySel() }catch(e){}
+  try{ namesDraw() }catch(e){}
 }
 /* put the highlight back on the selected unit for whatever floor is now on screen */
 /* idempotent on purpose: re-running it must not blink the shape, so the unit that is already
@@ -2094,6 +2262,7 @@ $('#langBtn').onclick=function(){
   try{localStorage.setItem(LANG_KEY,lang)}catch(e){}
   applyLang();
   try{ svcTags() }catch(e){}          /* the map's service names follow the language too */
+  try{ namesDraw() }catch(e){}        /* and so do the shop names inside the shapes */
 };
 
 /* ---------- install ---------- */
