@@ -367,6 +367,8 @@ body.walkRun .wk-prog{margin-top:6px}
   background:#fff4d6;border:1px solid #f0d9a0;color:#7a5410;font-size:calc(12px * var(--wfs,1));font-weight:700;text-align:center;line-height:1.4}
 .wk-wrong{margin:8px 0 6px;padding:9px 12px;border-radius:12px;background:#fdecea;border:1px solid #f3b6b0;
   color:#8a1f18;font-size:calc(13px * var(--wfs,1));font-weight:800;text-align:center;line-height:1.4}
+.wk-replan{margin:8px 0 6px;padding:9px 12px;border-radius:12px;background:#e9f5fb;border:1px solid #b7dcf0;
+  color:#0b4a6b;font-size:calc(12px * var(--wfs,1));font-weight:700;text-align:center;line-height:1.5}
 .wk-arrive{
   margin:10px 0 8px; padding:12px; border-radius:14px;
   background:#eef7f1; border:1px solid #bfe0cc;
@@ -656,6 +658,7 @@ body.walkRun #offerTags{display:none}
       <button id="wkDone">خلصت</button>
     </div>
     <div class="wk-wrong" id="wkWrong" hidden><span id="wkWrongTxt">انت ماشي في الاتجاه الغلط — لف ورا</span></div>
+    <div class="wk-replan" id="wkReplan" hidden><span id="wkReplanTxt"></span></div>
     <div class="wk-arrive" id="wkArrive" hidden>
       <div class="wk-arrive-q" id="wkArriveQ">وصلت؟</div>
       <div class="wk-arrive-btns">
@@ -699,7 +702,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.18';
+var APP_V='v1.19';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -2135,7 +2138,7 @@ window.addEventListener('appinstalled',function(){ $('#installBtn').hidden=true 
 
 /* ================== WALKING NAVIGATION (Level 1 trial) ================== */
 var WKEY='csm.walk.v1';
-var WK={h:175, stride:0, cal:0, s:(NAVD.s||0.1), auto:false, fs:1};
+var WK={h:175, stride:0, cal:0, s:(NAVD.s||0.1), auto:false, fs:1, replan:1};
 try{var _wj=JSON.parse(localStorage.getItem(WKEY)||'{}');for(var _k in _wj){if(_k in WK)WK[_k]=_wj[_k]}}catch(e){}
 function wkSave(){try{localStorage.setItem(WKEY,JSON.stringify(WK))}catch(e){}}
 /* text size for the walking panel: one scale on the sheet, every walk font size is
@@ -3570,6 +3573,15 @@ function wkSrcRefresh(){
 
 /* ---------- wrong way ---------- */
 var wkWrongSince=0, wkWrongOn=false, wkWrongStep=-1, wkWrongTimer=null;
+var wkReplanT=null;
+function wkReplanShow(txt){
+  var el=document.getElementById('wkReplan'); if(!el) return;
+  var tx=document.getElementById('wkReplanTxt'); if(tx) tx.textContent=txt;
+  el.hidden=false;
+  if(wkReplanT) clearTimeout(wkReplanT);
+  wkReplanT=setTimeout(function(){ el.hidden=true; wkReplanT=null },9000);
+}
+function wkReplanHide(){ var el=document.getElementById('wkReplan'); if(el) el.hidden=true; if(wkReplanT){ clearTimeout(wkReplanT); wkReplanT=null } }
 function wkWrongHide(){ var el=$('#wkWrong'); if(el) el.hidden=true; wkWrongOn=false; wkWrongSince=0 }
 function wkWrongWatch(on){
   if(wkWrongTimer){ clearInterval(wkWrongTimer); wkWrongTimer=null }
@@ -3637,6 +3649,7 @@ function wkRender(){
 }
 function wkCount(n){
   if(!WKR) return;
+  try{ wkTrack(n) }catch(e){}
   WKR.count=Math.max(0,WKR.count+n);
   var s=WKR.steps[WKR.i];
   if(n>0 && WKR.count>=s.steps && WKR.i<WKR.steps.length-1){
@@ -3652,6 +3665,7 @@ function wkCount(n){
 function wkGoTo(i,count){
   if(!WKR) return;
   WKR.i=Math.max(0,Math.min(WKR.steps.length-1,i)); WKR.count=count||0;
+  wkReal=null;
   $('#wkWarn').hidden=true; wkRender();
 }
 
@@ -3699,7 +3713,7 @@ function wkClose(){
   document.body.classList.remove('walkRun');
   $('#walk').classList.remove('expanded');
   $('#walkBtn').classList.remove('on');
-  WKR=null; wkLoc=null; wkF0=null; wkDraw();
+  WKR=null; wkLoc=null; wkF0=null; wkReal=null; wkDevSteps=0; wkReplanHide(); wkDraw();
   var g=document.getElementById('wkg'); if(g) g.parentNode.removeChild(g);
   setTimeout(wkReflow,30);
 }
@@ -3728,7 +3742,7 @@ function wkStart(){
   wkRouteStart=Date.now(); wkOriCnt=0; wkOriAbsCnt=0; wkHist=[]; wkOriRelCnt=0; wkRHist=[]; wkCStatUpdate();
   var r=wkBuild(wkFrom,wkTo);
   if(!r){ wkNote(lang==='ar'?'مش لاقي مسار بين النقطتين':'No route found'); return }
-  WKR=r;
+  WKR=r; wkReal=r.pts[0].slice(); wkReplanAt=0; wkReplanN=0; wkReplanOff=0; wkDevSteps=0; wkReplanHide();
   try{ evSend('walk') }catch(e){}
   $('#wkSetup').hidden=true; $('#wkRun').hidden=false;
   document.body.classList.add('walkRun');
@@ -3795,6 +3809,7 @@ function wkReplan(from){
   var r=wkBuild(from,to);
   if(!r) return;
   WKR=r; wkFrom=from;
+  wkReal=(from.p?from.p.slice():null); wkReplanAt=0; wkDevSteps=0;
   $('#wkTitle').textContent=wkName(from.name)+' ← '+wkName(to.name);
   wkDraw(); wkRender(); wkZoomRoute();
 }
@@ -3843,6 +3858,87 @@ function wkCurPos(){
     acc+=segs[i];
   }
   return pts[pts.length-1];
+}
+
+/* ---------- the compass sets the position, and the route follows him ----------
+   Until now the route only knew how many steps he had taken on it. Now every counted
+   step also moves an estimate of where he really is, in the direction the phone points.
+   While that estimate sits on the route it is pulled back onto it, so compass drift
+   never piles up; once it is clearly off the route, the walk is rebuilt from the spot
+   he actually reached to the same destination, instead of pushing him back onto a route
+   he has already left. Off, the walk behaves exactly as it did before. */
+var wkReal=null, wkReplanAt=0, wkReplanN=0, wkReplanOff=0, wkDevSteps=0;
+function wkPolyDist(p,pts){
+  var best=1e9;
+  for(var i=0;i<pts.length-1;i++){
+    var a=pts[i], b=pts[i+1];
+    var dx=b[0]-a[0], dy=b[1]-a[1], L2=dx*dx+dy*dy;
+    var t=L2?((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L2:0; t=t<0?0:(t>1?1:t);
+    var d=Math.hypot(p[0]-(a[0]+t*dx), p[1]-(a[1]+t*dy));
+    if(d<best) best=d;
+  }
+  return best;
+}
+function wkTrack(n){
+  if(!WKR||!WKR.pts||WKR.pts.length<2) return;
+  if(WK.replan===0) return;
+  if(wkReplanN>=3) return;                 /* a compass that keeps disagreeing is not worth chasing */
+  var arr=document.getElementById('wkArrive');
+  if(arr && !arr.hidden) return;
+  var cp=wkCurPos();
+  if(!cp) return;
+  if(!wkReal){ wkReal=cp.slice(); wkDevSteps=0; return }
+  var h=wkHeadLive()?(((wkAbs%360)+360)%360):null;
+  if(h===null){ wkReal=cp.slice(); wkDevSteps=0; return }   /* no compass: the route itself is the position */
+  var d=Math.abs(+n||0)*wkStride()/wkS();
+  if(!(d>0)) return;
+  var rad=h*Math.PI/180, sg=(n>0)?1:-1;
+  wkReal=[wkReal[0]+sg*Math.sin(rad)*d, wkReal[1]-sg*Math.cos(rad)*d];
+  var st=WKR.steps[WKR.i]||WKR.steps[0];
+  var dev=Math.abs(((st.bearing-h+540)%360)-180);
+  if(dev<45){ wkReal=cp.slice(); wkDevSteps=0; return }     /* he is walking the way the route goes */
+  if(n<=0) return;
+  wkDevSteps++;
+  var gap=Math.hypot(wkReal[0]-cp[0],wkReal[1]-cp[1])*wkS(); /* metres between his feet and the route's idea of him */
+  if(gap>60){ wkReal=cp.slice(); wkDevSteps=0; return }     /* far too far to be a compass reading: start over from the route */
+  wkReplanOff=gap;
+  if(gap<15) return;
+  if(gap<30 && wkDevSteps<6) return;
+  wkReplanByCompass(gap);
+}
+function wkReplanByCompass(gap){
+  if(!WKR||!WKR.to) return false;
+  var now=Date.now();
+  if(now-wkReplanAt<7000) return false;
+  var sp=wkSnap(wkReal);
+  if(!sp||!sp.q) return false;
+  /* he has to have reached a corridor this route does not use: a compass that is a bit
+     off pulls the estimate sideways but still snaps back onto the route's own corridors */
+  var offRoute=wkPolyDist(sp.q,WKR.pts)*wkS();
+  if(offRoute < (gap>=30?12:8)) return false;
+  var from={name:(wkNear(sp.q)||wt('myLoc')), p:sp.q};
+  var to=WKR.to, r=null;
+  try{ r=wkBuild(from,to) }catch(e){ r=null }
+  wkReplanAt=now;
+  if(!r){
+    wkReplanShow(lang==='ar'?'مش لاقي مسار من مكانك ده — دوس «أنا هنا» وحدد مكانك':'No route from here — tap «I am here» and set your spot');
+    return false;
+  }
+  var remain=0;
+  for(var i=WKR.i;i<WKR.steps.length;i++) remain+=WKR.steps[i].m;
+  if(r.total>remain+300){
+    wkReplanShow(lang==='ar'?'انت بعيد عن المسار — دوس «أنا هنا» وحدد مكانك':'You are far off the route — tap «I am here» and set your spot');
+    return false;
+  }
+  WKR=r; wkFrom=from; wkReal=sp.q.slice(); wkReplanN++; wkDevSteps=0;
+  try{ document.getElementById('wkTitle').textContent=wkName(from.name)+' ← '+wkName(to.name) }catch(e){}
+  wkDraw(); wkRender();
+  wkReplanShow(lang==='ar'
+    ? ('المسار اتعدّل على اتجاهك — من مكانك الجديد، '+Math.round(offRoute)+' متر بعيد عن المسار القديم')
+    : ('Route rebuilt from your new position, '+Math.round(offRoute)+' m off the old route'));
+  try{ if(navigator.vibrate) navigator.vibrate([40,60,40]) }catch(e){}
+  try{ evSend('walk_replan',String(Math.round(offRoute))) }catch(e){}
+  return true;
 }
 var WK_LOCAL_NOTED=0;
 function wkNearCheck(){
@@ -5753,6 +5849,7 @@ var SETT={
    stride:'طول خطوتك', height:'طولك (سم)', calib:'معايرة ١٠ خطوات', calibHint:'امشي ١٠ خطوات جنب مسافة معروفة واكتب المسافة بالأمتار',
    save:'حفظ', compass:'البوصلة', fix8:'إصلاح بالحركة ٨',
    steps:'عدّاد الخطوات', auto:'العدّ التلقائي', on:'شغال', off:'مقفول', src:'المصدر: ', raw:'خطوات الموبايل: ',
+   replan:'تعديل المسار بالبوصلة', replanSub:'لو مشيت في اتجاه تاني، المسار بيتحسب من مكانك الجديد بدل ما يرجّعك للقديم',
    lang:'اللغة', share:'مشاركة موقعي', shareSub:'ابعت رسالة فيها اسم المكان اللي انت واقف عنده',
    vib:'الاهتزاز والتنبيه عند الوصول', vibOn:'شغال', vibOff:'مقفول',
    rate:'قيّم التطبيق', rateSub:'كام نجمة تستاهل؟', ratePh:'اكتب رأيك (اختياري)', rateSend:'ابعت التقييم',
@@ -5767,6 +5864,7 @@ var SETT={
    stride:'Your step length', height:'Your height (cm)', calib:'Calibrate 10 steps', calibHint:'Walk 10 steps along a known distance and enter it in metres',
    save:'Save', compass:'Compass', fix8:'Figure-8 fix',
    steps:'Step counter', auto:'Auto counting', on:'on', off:'off', src:'Source: ', raw:'Phone steps: ',
+   replan:'Compass adjusts the route', replanSub:'Walk another way and the route is rebuilt from where you are, instead of pulling you back onto the old one',
    lang:'Language', share:'Share my location', shareSub:'Send a message with the place you are standing at',
    vib:'Vibrate and alert on arrival', vibOn:'on', vibOff:'off',
    rate:'Rate the app', rateSub:'How many stars?', ratePh:'Write a comment (optional)', rateSend:'Send rating',
@@ -5915,6 +6013,13 @@ function wkSettings(){
     s3.textContent=st('raw')+n;
   }
   updRaw(); b.appendChild(sp);
+
+  /* 5b. compass adjusts the route */
+  var rp=setFld(st('replan'),st('replanSub'));
+  var rb=document.createElement('button'); rb.className='wk-pick'; rb.style.width='100%'; rb.id='setReplan';
+  function rLabel(){ rb.textContent=st('replan')+': '+((WK.replan!==0)?st('on'):st('off')) }
+  rb.onclick=function(){ WK.replan=(WK.replan!==0)?0:1; wkSave(); rLabel() };
+  rLabel(); rp.appendChild(rb); b.appendChild(rp);
 
   /* 6. language */
   var lg=setFld(st('lang'));
