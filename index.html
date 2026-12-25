@@ -117,7 +117,7 @@ main{position:relative;flex:1 1 auto;min-height:0;overflow:hidden;
   transition:opacity .2s,transform .2s}
 header{box-sizing:border-box;overflow:visible;transition:height .34s cubic-bezier(.4,0,.2,1),transform .34s cubic-bezier(.4,0,.2,1),opacity .26s ease}
 header.collapsing{overflow:hidden}   /* only while the header slides away under a card: the results list must not be clipped */
-.chips{box-sizing:border-box;overflow:hidden;transition:height .34s cubic-bezier(.4,0,.2,1),transform .34s cubic-bezier(.4,0,.2,1),opacity .26s ease}
+.chips{box-sizing:border-box;overflow-x:auto;overflow-y:hidden;touch-action:pan-x;-webkit-overflow-scrolling:touch;transition:height .34s cubic-bezier(.4,0,.2,1),transform .34s cubic-bezier(.4,0,.2,1),opacity .26s ease}
 body.sheetOpen header,body.sheetOpen .chips{transform:translateY(-105%);opacity:0;pointer-events:none}
 
 body.sheetOpen .zoomctl{opacity:0;transform:translateY(8px);pointer-events:none}
@@ -704,7 +704,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.27';
+var APP_V='v1.28';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
