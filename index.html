@@ -702,7 +702,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.24';
+var APP_V='v1.25';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -1042,6 +1042,11 @@ function nameObstacles() {
   sweep(svg.querySelector('#esc_' + floor));
   var marks = svg.querySelectorAll('.placemark');
   for (var m = 0; m < marks.length; m++) take(marks[m]);
+  ['#offerTags', '#svcTags'].forEach(function (sel) {
+    var box = document.querySelector(sel);
+    if (!box) return;
+    for (var i = 0; i < box.children.length; i++) take(box.children[i]);
+  });
   try {
     if (typeof SVC !== 'undefined') {
       Object.keys(SVC).forEach(function (id) { var o = SVC[id]; take(o.ico); take(o.tag) });
@@ -1107,32 +1112,38 @@ function namesDraw() {
         for (var L = 0; L < lines.length; L++) tw = Math.max(tw, nameMeasure(lines[L], fs));
         var th = lh * lines.length;
         if (tw > b.width * 0.9 || th > b.height * 0.86) continue;
-        var cx = b.x + b.width / 2, cy = b.y + b.height / 2;
-        var rect = [cx - tw / 2 - 1.5, cy - th / 2 - 1.5, tw + 3, th + 3];
-        if (!nameInside(el, rect)) continue;
-        var clash = false;
-        for (var o = 0; o < obstacles.length; o++) if (nameHits(rect, obstacles[o])) { clash = true; break }
-        if (!clash) for (var p = 0; p < placed.length; p++) if (nameHits(rect, placed[p])) { clash = true; break }
-        if (clash) continue;
-        var tx = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-        tx.setAttribute('text-anchor', 'middle');
-        tx.setAttribute('font-family', nameFontFam());
-        tx.setAttribute('font-weight', '600');
-        tx.setAttribute('font-size', fs.toFixed(2));
-        tx.setAttribute('fill', '#0d2b3e');
-        tx.setAttribute('stroke', '#ffffff');
-        tx.setAttribute('stroke-width', (fs * 0.22).toFixed(2));
-        tx.setAttribute('paint-order', 'stroke');
-        tx.setAttribute('stroke-linejoin', 'round');
-        for (var n = 0; n < lines.length; n++) {
-          var tspan = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
-          tspan.setAttribute('x', cx.toFixed(1));
-          tspan.setAttribute('y', (cy - th / 2 + lh * (n + 0.78)).toFixed(1));
-          tspan.textContent = lines[n];
-          tx.appendChild(tspan);
+        var cx = b.x + b.width / 2, cy0 = b.y + b.height / 2;
+        var offs = [0, -0.17, 0.17, -0.3, 0.3];
+        for (var oi = 0; oi < offs.length && !done; oi++) {
+          var cy = cy0 + offs[oi] * b.height;
+          var rect = [cx - tw / 2 - 1.5, cy - th / 2 - 1.5, tw + 3, th + 3];
+          if (!nameInside(el, rect)) continue;
+          var clash = false;
+          for (var o = 0; o < obstacles.length; o++) if (nameHits(rect, obstacles[o])) { clash = true; break }
+          if (!clash) for (var p2 = 0; p2 < placed.length; p2++) if (nameHits(rect, placed[p2])) { clash = true; break }
+          if (clash) continue;
+          var tx = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+          tx.setAttribute('text-anchor', 'middle');
+          tx.setAttribute('font-family', nameFontFam());
+          tx.setAttribute('font-weight', '600');
+          tx.setAttribute('font-size', fs.toFixed(2));
+          tx.setAttribute('fill', '#0d2b3e');
+          tx.setAttribute('stroke', '#ffffff');
+          tx.setAttribute('stroke-width', (fs * 0.22).toFixed(2));
+          tx.setAttribute('paint-order', 'stroke');
+          tx.setAttribute('stroke-linejoin', 'round');
+          for (var n = 0; n < lines.length; n++) {
+            var tspan = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
+            tspan.setAttribute('x', cx.toFixed(1));
+            tspan.setAttribute('y', (cy - th / 2 + lh * (n + 0.78)).toFixed(1));
+            tspan.textContent = lines[n];
+            tx.appendChild(tspan);
+          }
+          g.appendChild(tx);
+          placed.push(rect);
+          done = true;
         }
-        g.appendChild(tx);
-        placed.push(rect);
+        if (done) break;
         made++; done = true;
       }
     }
