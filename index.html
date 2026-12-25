@@ -265,6 +265,11 @@ html[dir="rtl"] .hd-arrow{top:0;left:0;right:auto}
 .wk-now{flex:1;min-width:0}
 .wk-turn{font-size:calc(17px * var(--wfs,1));font-weight:800;line-height:1.3}
 .wk-sub{font-size:calc(12.5px * var(--wfs,1));color:var(--muted);margin-top:3px}
+.wk-pace{display:flex;align-items:center;gap:8px;justify-content:center;margin-top:6px}
+.wk-pace button{width:34px;height:30px;border-radius:9px;background:#eef4f9;border:1px solid var(--line);
+  font-size:calc(17px * var(--wfs,1));font-weight:700;color:#31485c;display:flex;align-items:center;justify-content:center}
+.wk-pace button:active{background:#dbe8f2}
+.wk-pace span{font-size:calc(12.5px * var(--wfs,1));color:var(--muted)}
 .wk-prog{display:flex;align-items:center;gap:8px;margin-top:10px}
 .wk-prog span{font-size:calc(10.5px * var(--wfs,1));font-weight:700;color:var(--muted);white-space:nowrap}
 .hd-arrow{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
@@ -648,6 +653,11 @@ body.walkRun #offerTags{display:none}
       </div>
     </div>
     <div class="wk-prog"><div class="wk-bar"><i id="wkBar"></i></div><span id="wkCnt">0/0</span></div>
+    <div class="wk-pace" id="wkPace">
+      <button id="wkSlower" aria-label="slower">&#8722;</button>
+      <span id="wkPaceLbl">&#8203;</span>
+      <button id="wkFaster" aria-label="faster">+</button>
+    </div>
     <div class="wk-src" id="wkSrcLine" hidden></div>
     <button class="wk-cstat" id="wkCStat" hidden></button>
     <div class="wk-warn" id="wkWarn" hidden><span>شكلك فوّتت الممر</span><button id="wkWarnBack">رجّع ٥ خطوات</button><button id="wkWarnHere">أنا هنا</button></div>
@@ -704,7 +714,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.30';
+var APP_V='v1.31';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -2322,7 +2332,7 @@ window.addEventListener('appinstalled',function(){ $('#installBtn').hidden=true 
 
 /* ================== WALKING NAVIGATION (Level 1 trial) ================== */
 var WKEY='csm.walk.v1';
-var WK={h:175, stride:0, cal:0, s:(NAVD.s||0.1), auto:false, fs:1, replan:1};
+var WK={h:175, stride:0, cal:0, s:(NAVD.s||0.1), auto:false, fs:1, replan:1, trim:1};
 try{var _wj=JSON.parse(localStorage.getItem(WKEY)||'{}');for(var _k in _wj){if(_k in WK)WK[_k]=_wj[_k]}}catch(e){}
 function wkSave(){try{localStorage.setItem(WKEY,JSON.stringify(WK))}catch(e){}}
 /* text size for the walking panel: one scale on the sheet, every walk font size is
@@ -2341,7 +2351,14 @@ function wkFont(){
   try{ if(typeof layoutSvg==='function') layoutSvg() }catch(e){}
 }
 function wkS(){return (WK.s>0.02&&WK.s<1)?WK.s:0.1}
-function wkStride(){ if(WK.cal>0.2) return WK.cal; if(WK.stride>0.2) return WK.stride; return WK.h*0.00415 }
+/* his real step length: the 10-step calibration if he did one, else his own number,
+   else 0.415 x height, then his own trim from the walking sheet. */
+function wkStrideRaw(){ if(WK.cal>0.2) return WK.cal; if(WK.stride>0.2) return WK.stride; return WK.h*0.00415 }
+function wkStride(){
+  var t=(WK.trim>0.5&&WK.trim<1.6)?WK.trim:1;
+  var v=wkStrideRaw()*t;
+  return Math.max(0.35,Math.min(1.15,v));
+}
 function wkR1(v){ return Math.round(v*10)/10 }
 
 var WT={
@@ -3652,21 +3669,28 @@ var wkCand=[], wkWalking=false, wkWalkPeak=0, wkLastPeakAt=0, wkGeoMoving=false,
 function wkRhythm(n){
   if(wkCand.length<n) return false;
   var a=wkCand.slice(-n), mn=1e9, mx=0;
-  for(var i=0;i<n;i++){ var d=a[i]; if(d<320||d>850) return false; if(d<mn)mn=d; if(d>mx)mx=d }
-  return (mx-mn)<=250;
+  for(var i=0;i<n;i++){ var d=a[i]; if(d<380||d>1000) return false; if(d<mn)mn=d; if(d>mx)mx=d }
+  return (mx-mn)<=180;
+}
+var wkStepStamps=[];
+function wkPaceOk(now){
+  wkStepStamps.push(now);
+  while(wkStepStamps.length && now-wkStepStamps[0]>1500) wkStepStamps.shift();
+  return wkStepStamps.length<=4;
 }
 function wkPeak(now){
   var dt=wkWalkPeak? (now-wkWalkPeak) : 0;
   wkWalkPeak=now; wkLastPeakAt=now;
   if(wkWalking){
-    if(dt>=320 && dt<=850){ wkCount(1); return }
+    if(dt>=380 && dt<=1000 && wkPaceOk(now)){ wkCount(1); return }
     wkWalking=false; wkCand=[];
   }
-  if(dt>=320 && dt<=850) wkCand.push(dt); else wkCand=[];
-  if(wkCand.length>4) wkCand.shift();
-  /* the rhythm decides. A good GPS fix can only help an unclear rhythm, never block a clear one. */
-  if(wkRhythm(3)){ wkWalking=true; wkCount(3) }
-  else if(wkGeoMoving && wkRhythm(2)){ wkWalking=true; wkCount(2) }
+  if(dt>=380 && dt<=1000) wkCand.push(dt); else wkCand=[];
+  if(wkCand.length>5) wkCand.shift();
+  /* the rhythm decides, and it must hold for four intervals in a row: a phone swinging in the
+     hand gives one or two, a walk gives a steady run. */
+  if(wkRhythm(4) && wkPaceOk(now)){ wkWalking=true; wkCount(4) }
+  else if(wkGeoMoving && wkRhythm(3)){ wkWalking=true; wkCount(3) }
 }
 function wkGeoDist(a,b){
   var R=6371000, r=Math.PI/180;
@@ -3705,7 +3729,7 @@ function wkOnMotion(e){
   }
   if(v===null) return;
   var now=Date.now();
-  var HI=3.0, LO=1.1, MINMS=280, QUIET=140;
+  var HI=3.2, LO=1.3, MINMS=300, QUIET=140;
   if(v>HI){
     if(!wkStepUp && (now-wkQuietSince)>=QUIET && now-wkLastStep>=MINMS) wkStepUp=true;
     wkQuietSince=0;
@@ -3914,6 +3938,7 @@ function wkRender(){
   $('#wkSub').textContent=sub;
   var p=Math.min(1,WKR.count/Math.max(1,s.steps));
   $('#wkBar').style.width=(p*100).toFixed(0)+'%';
+  try{ wkPaceLabel() }catch(e){}
   var cnt=$('#wkCnt'); if(cnt) cnt.textContent=WKR.count+'/'+s.steps;
   var list=$('#wkList'); list.innerHTML='';
   WKR.steps.forEach(function(st,i){
@@ -3930,6 +3955,36 @@ function wkRender(){
   try{ wkWrongCheck() }catch(e){}
   wkArrow();
   try{ wkDraw() }catch(e){}
+}
+/* his trim changed: keep the walk where it is, but count the remaining steps with the new length */
+function wkReStride(){
+  if(!WKR) return;
+  var st=wkStride();
+  WKR.st=st;
+  var cur=WKR.steps[WKR.i]||null;
+  var oldSteps=cur?cur.steps:0;
+  WKR.steps.forEach(function(s){ s.steps=Math.max(1,Math.round(s.m/st)) });
+  if(cur && oldSteps>0){
+    WKR.count=Math.max(0,Math.min(cur.steps-1,Math.round(WKR.count*cur.steps/oldSteps)));
+  }
+  wkPaceLabel();
+  wkRender();
+  try{ wkDraw() }catch(e){}
+}
+function wkPaceLabel(){
+  var el=document.getElementById('wkPaceLbl'); if(!el) return;
+  var ar=(lang==='ar');
+  el.textContent=(ar?'خطوتك ':'step ')+wkR1(wkStride())+' '+(ar?'م':'m')+
+    ((WK.trim&&Math.abs(WK.trim-1)>0.001)?(' · '+(WK.trim>1?'+':'-')+Math.round(Math.abs(WK.trim-1)*100)+'%'):'');
+}
+function wkTrimBy(d){
+  var t=(WK.trim>0.5&&WK.trim<1.6)?WK.trim:1;
+  t=Math.max(0.7,Math.min(1.3,Math.round((t+d)*100)/100));
+  WK.trim=t; wkSave();
+  wkReStride();
+  wkNote(lang==='ar'
+    ? ('ظبطت سرعتك: خطوتك بقت '+wkR1(wkStride())+' م — لو لسه بيسابقك دوس −، ولو متأخر عنك دوس +')
+    : ('Pace set: your step is now '+wkR1(wkStride())+' m — tap - if the dot still runs ahead, + if it lags'));
 }
 function wkCount(n){
   if(!WKR) return;
@@ -4230,6 +4285,8 @@ function wkStart(){
   setTimeout(function(){ if(wkHead===null) wkNote(wt('noCompass')); else wkNote(wt('alignHint')) },700);
 }
 $('#wkStep').onclick=function(){ wkCount(1) };
+$('#wkSlower').onclick=function(){ wkTrimBy(-0.05) };
+$('#wkFaster').onclick=function(){ wkTrimBy(0.05) };
 $('#wkMinus').onclick=function(){ wkCount(-5) };
 $('#wkWarnBack').onclick=function(){ wkCount(-5) };
 $('#wkWarnHere').onclick=function(){ wkHere() };
