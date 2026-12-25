@@ -265,6 +265,9 @@ html[dir="rtl"] .hd-arrow{top:0;left:0;right:auto}
 .wk-now{flex:1;min-width:0}
 .wk-turn{font-size:calc(17px * var(--wfs,1));font-weight:800;line-height:1.3}
 .wk-sub{font-size:calc(12.5px * var(--wfs,1));color:var(--muted);margin-top:3px}
+.wk-car{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.wk-car .wk-pick{width:100%;text-align:center}
+.wk-car .wk-carx{align-self:flex-end;width:auto;padding:2px 10px;font-size:calc(12px * var(--wfs,1));color:#8a5a00;background:none;border:0}
 .wk-pace{display:flex;align-items:center;gap:8px;justify-content:center;margin-top:6px}
 .wk-pace button{width:34px;height:30px;border-radius:9px;background:#eef4f9;border:1px solid var(--line);
   font-size:calc(17px * var(--wfs,1));font-weight:700;color:#31485c;display:flex;align-items:center;justify-content:center}
@@ -638,6 +641,12 @@ body.walkRun #offerTags{display:none}
     <button class="wk-go" id="wkGo" disabled>ابدأ المسار</button>
     <button class="wk-pick" id="wkLoc" style="margin-top:10px;text-align:center">موقعى &#8212; حدد مكانك بالظبط</button>
     <button class="wk-demo" id="wkDemo">جرّب: بوابة ٦ &#8594; Etam</button>
+    <div class="wk-car" id="wkCarRow">
+      <button class="wk-pick" id="wkCarSave">حفظ مكان العربية</button>
+      <button class="wk-pick" id="wkCarGo" hidden>وديني للعربية</button>
+      <button class="wk-pick wk-carx" id="wkCarClear" hidden>امسح</button>
+    </div>
+    <div class="wk-note" id="wkCarNote" hidden></div>
     <div class="wk-note" id="wkNote"></div>
   </div>
 
@@ -714,7 +723,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.31';
+var APP_V='v1.32';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -2418,6 +2427,7 @@ function wkLabels(){
   } else {
     set('#wkTitle',(lang==='ar'?'المشي · ':'Walking · ')+wkFloorLabel(floor));
   }
+  try{ carPaint() }catch(e){}
   var f=$('#wkFrom'), t=$('#wkTo');
   if(f&&f.classList.contains('empty')) f.textContent=wt('pickFrom');
   if(t&&t.classList.contains('empty')) t.textContent=wt('pickTo');
@@ -2705,6 +2715,88 @@ function wkPickStore(cb){
   wkModal(wt('pickTo'),wrapEl,function(){ setTimeout(function(){ inp.focus() },80) });
 }
 
+/* ---------- the car: where he parked, and the way back to it ---------- */
+var CARKEY='csm.car.v1';
+function carGet(){ try{ var c=JSON.parse(localStorage.getItem(CARKEY)||'null'); return (c&&c.p)?c:null }catch(e){ return null } }
+function carSet(c){ try{ localStorage.setItem(CARKEY,JSON.stringify(c)) }catch(e){} carPaint() }
+function carClear(){ try{ localStorage.removeItem(CARKEY) }catch(e){} carPaint() }
+function carLevelLabel(l){
+  if(!l) return '';
+  var ar=(lang==='ar');
+  if(/^B\d$/.test(String(l))) return String(l);
+  if(/^-\d$/.test(String(l))) return 'B'+(Math.abs(+l));
+  return (ar?'الباركينج ':'parking ')+l;
+}
+function carPaint(){
+  var c=carGet(), ar=(lang==='ar');
+  var save=document.getElementById('wkCarSave'), go=document.getElementById('wkCarGo'),
+      clr=document.getElementById('wkCarClear'), note=document.getElementById('wkCarNote');
+  if(!save||!go||!clr||!note) return;
+  go.textContent=(ar?'وديني للعربية':'Take me to my car');
+  clr.textContent=(ar?'امسح':'Clear');
+  if(c){
+    save.hidden=true; go.hidden=false; clr.hidden=false;
+    note.hidden=false;
+    note.textContent=(ar?'عربيتك: ':'Your car: ')+carLevelLabel(c.level)+' · '+dsp(c.name);
+  } else {
+    save.hidden=false; go.hidden=true; clr.hidden=true; note.hidden=true;
+    save.textContent=(ar?'حفظ مكان العربية':'Save my car');
+  }
+}
+function carParkLevels(){ return ['-1','-2','-3','-4','-5'] }
+function carSaveFlow(){
+  var ar=(lang==='ar');
+  var b=document.createElement('div');
+  var p=document.createElement('div'); p.className='wk-note'; p.style.cssText='margin-bottom:8px';
+  p.textContent=(ar?'انت واقف في باركينج كام؟':'Which parking level are you on?');
+  b.appendChild(p);
+  carParkLevels().forEach(function(k){
+    var bt=document.createElement('button'); bt.className='wk-item';
+    bt.innerHTML='<span class="ic">P</span><span dir="auto">'+carLevelLabel(k)+'</span>';
+    bt.onclick=function(){ wkModalClose(); setTimeout(function(){ carPickAnchor(k) },180) };
+    b.appendChild(bt);
+  });
+  wkModal(ar?'حفظ مكان العربية':'Save my car', b);
+}
+function carPickAnchor(level){
+  var ar=(lang==='ar');
+  wkPickPlace({title:(ar?'أقرب بوابة أو أسانسير':'Nearest gate or lift'), onPick:function(v){
+    if(!v) return;
+    var c={level:level, name:v.name, p:v.p, land:v.land||null, floor:v.floor||(v.land?'1':null), at:Date.now()};
+    carSet(c);
+    wkNote((ar?'اتحفظ مكان العربية: ':'Car saved: ')+carLevelLabel(level)+' · '+dsp(v.name));
+  }});
+}
+function carTail(c){
+  var ar=(lang==='ar');
+  return ar
+    ? ('عربيتك في '+carLevelLabel(c.level)+' جنب '+dsp(c.name)+' - المسار يوصلك لحد '+dsp(c.name)+'، وبعدها خد الأسانسير نازل لـ'+carLevelLabel(c.level)+'.')
+    : ('Your car is on '+carLevelLabel(c.level)+' by '+dsp(c.name)+' - the route takes you to '+dsp(c.name)+', then take the lift down to '+carLevelLabel(c.level)+'.');
+}
+function carGo(){
+  var c=carGet(); if(!c) return;
+  var ar=(lang==='ar');
+  /* opening the sheet clears the walk, so keep the spot he is standing on */
+  var hadLoc=wkLoc, hadFrom=wkFrom, hadFloor=wkLocFloor;
+  wkOpen();
+  if(hadLoc){
+    wkLoc=hadLoc; wkLocFloor=hadFloor; wkFrom=hadFrom||{name:(ar?'موقعى':'my spot'),p:hadLoc.p,loc:true};
+    var ff=document.getElementById('wkFrom');
+    if(ff){ ff.textContent=dsp(wkFrom.name); ff.className='wk-pick' }
+  }
+  wkTo={name:(ar?'العربية · ':'Car · ')+carLevelLabel(c.level), p:c.p, land:c.land||null, floor:String(c.floor||'1'), car:true};
+  var t=document.getElementById('wkTo'); if(t){ t.textContent=dsp(c.name); t.className='wk-pick' }
+  try{ wkTitleRefresh() }catch(e){}
+  wkReady();
+  wkNote(carTail(c));
+  if(!wkLoc){
+    /* no known spot yet: show the car's floor while he picks where he is, then walk */
+    try{ wkFollowFloor(c.floor||'1', true) }catch(e){}
+    try{ wkLocFlow(); return }catch(e){}
+  }
+  /* he already knows where he is: keep his floor so the cross-floor trip can plan from it */
+  wkStart();
+}
 /* ---------- place picker: parking / gates / floors ---------- */
 /* centre and outline of a shop's own shape on a given floor (where no door point is stored) */
 function wkShapeOf(si,f){
@@ -4285,6 +4377,12 @@ function wkStart(){
   setTimeout(function(){ if(wkHead===null) wkNote(wt('noCompass')); else wkNote(wt('alignHint')) },700);
 }
 $('#wkStep').onclick=function(){ wkCount(1) };
+$('#wkCarSave').onclick=function(){ carSaveFlow() };
+$('#wkCarGo').onclick=function(){ carGo() };
+$('#wkCarClear').onclick=function(){
+  var ar=(lang==='ar');
+  carClear(); wkNote(ar?'مسحت مكان العربية':'Car spot cleared');
+};
 $('#wkSlower').onclick=function(){ wkTrimBy(-0.05) };
 $('#wkFaster').onclick=function(){ wkTrimBy(0.05) };
 $('#wkMinus').onclick=function(){ wkCount(-5) };
@@ -4664,6 +4762,12 @@ function wkUnitId(){
   return u.length?(u[0].i||''):'';
 }
 function wkArriveShow(){
+  try{
+    if(wkTo && wkTo.car){
+      var c0=carGet();
+      if(c0){ wkSay((lang==='ar'?'وصلت للعربية':'Your car'), carTail(c0)); return }
+    }
+  }catch(e){}
   if(!wkTo) return;
   try{
     if(WK.vib!==0 && navigator.vibrate) navigator.vibrate([220,90,220]);
@@ -5241,6 +5345,7 @@ function offersLoad(){
   sc.onerror=function(){ try{ delete window[cb] }catch(e){} };
   document.head.appendChild(sc);
 }
+try{ carPaint() }catch(e){}
 setTimeout(offersLoad,900);setInterval(function(){ try{ if(OFFEL.day && OFFEL.day!==offerToday()){ OFFEL.day=offerToday(); offersRefresh() } }catch(e){} },60000);
 function offerFor(si){
   var st=STORES[si]; if(!st||!st.u) return null;
