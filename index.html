@@ -702,7 +702,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.22';
+var APP_V='v1.23';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -3697,7 +3697,7 @@ function wkCount(n){
     WKR.i++; WKR.count=0; $('#wkWarn').hidden=true;
   } else if(n>0 && WKR.count>=s.steps){
     if(navigator.vibrate) navigator.vibrate([40,60,40]);
-    wkArriveShow();
+    if(!wkPhaseDone()) wkArriveShow();
   }
   wkRender();
   try{ wkNearCheck() }catch(e){}
@@ -3753,7 +3753,7 @@ function wkClose(){
   document.body.classList.remove('walkRun');
   $('#walk').classList.remove('expanded');
   $('#walkBtn').classList.remove('on');
-  WKR=null; wkLoc=null; wkF0=null; wkReal=null; wkDevSteps=0; wkReplanHide(); wkDraw();
+  WKR=null; WKX=null; wkLoc=null; wkF0=null; wkReal=null; wkDevSteps=0; wkReplanHide(); wkDraw();
   var g=document.getElementById('wkg'); if(g) g.parentNode.removeChild(g);
   setTimeout(wkReflow,30);
 }
@@ -3775,11 +3775,143 @@ $('#wkDemo').onclick=function(){
 };
 $('#wkGo').onclick=wkStart;
 $('#wkLoc').onclick=function(){ wkLocFlow() };
+/* ---------- floor to floor: walk to the lift or escalator, ride, walk again ---------- */
+/* escalator icons as drawn on each level plan (same coordinate space as the plans) */
+var ESCF={'1':[[1693,532],[749,810],[711,616],[821,435],[605,516],[1888,472]],
+          '2':[[1748,1178],[1561,1063],[1729,1034],[1541,907],[1320,905],[529,838],[582,469],[1878,504]],
+          '3':[[1931,1118],[1904,980],[1757,1014],[1753,597],[2044,489],[1439,872],[858,865],[806,532]],
+          '4':[[2040,959],[1896,832],[1756,827],[1884,500],[1738,469],[2040,320],[838,396],[910,707]]};
+var ESC_TOL=60;      /* the same escalator drawn within 6 m on the two floors */
+var XFER_MAXD=140;   /* a shaft more than 14 m from a corridor is not usable */
+var WKX=null;        /* the two-floor plan while such a walk is running */
+
+function wkTransfers(ff,tf){
+  var a=String(ff), b=String(tf), out=[];
+  (NAVD_F1.land||[]).forEach(function(l){
+    if(!/^Elevator/i.test(l.k)) return;
+    out.push({kind:'lift',name:(lang==='ar'?l.ar:l.k),pA:l.p,pB:l.p,up:(+b>+a)});
+  });
+  if(Math.abs(+b-+a)===1 && ESCF[a] && ESCF[b]){
+    ESCF[a].forEach(function(pa){
+      ESCF[b].forEach(function(pb){
+        if(Math.hypot(pa[0]-pb[0],pa[1]-pb[1])<=ESC_TOL){
+          out.push({kind:'esc',name:(lang==='ar'?'السلم الكهربا':'the escalator'),pA:pa,pB:pb,up:(+b>+a)});
+        }
+      });
+    });
+  }
+  return out;
+}
+
+function wkStartCross(ff,tf){
+  var cands=wkTransfers(ff,tf);
+  if(!cands.length) return false;
+  var fp=wkFrom.p, tp=wkTo.p;
+  if(wkTo.rect && wkTo.si!==undefined){ var dp=wkDest(wkTo.si,wkTo.rect); if(dp&&dp.p) tp=dp.p }
+  cands.forEach(function(c){
+    c.score=Math.hypot(c.pA[0]-fp[0],c.pA[1]-fp[1])+Math.hypot(c.pB[0]-tp[0],c.pB[1]-tp[1])-(c.kind==='esc'?80:0);
+  });
+  cands.sort(function(x,y){ return x.score-y.score });
+  var pick=null;
+  for(var i=0;i<cands.length;i++){
+    var c=cands[i], sa=null, sb=null;
+    try{ setFloor(String(ff)) }catch(e){}
+    sa=wkSnap(c.pA);
+    if(!sa || sa.d>XFER_MAXD) continue;
+    if(!wkRoute(fp,c.pA)) continue;
+    try{ setFloor(String(tf)) }catch(e){}
+    sb=wkSnap(c.pB);
+    if(!sb || sb.d>XFER_MAXD) continue;
+    if(!wkRoute(c.pB,tp)) continue;
+    pick=c; break;
+  }
+  if(!pick) return false;
+  try{ setFloor(String(ff)) }catch(e){}
+  var r=wkBuild(wkFrom,{name:pick.name,p:pick.pA});
+  if(!r) return false;
+  WKX={pick:pick,ff:String(ff),tf:String(tf),from:wkFrom,to:wkTo,phase:0};
+  WKR=r; wkReal=r.pts[0].slice(); wkReplanAt=0; wkReplanN=0; wkReplanOff=0; wkDevSteps=0; wkReplanHide();
+  try{ evSend('walk') }catch(e){}
+  $('#wkSetup').hidden=true; $('#wkRun').hidden=false;
+  document.body.classList.add('walkRun');
+  $('#walk').classList.remove('expanded');
+  wkFitPanel();
+  $('#wkTitle').textContent=wkName(wkFrom.name)+' ← '+wkName(wkTo.name);
+  wkDraw(); wkRender(); wkZoomRoute(); wkCompassOn();
+  wkNote(lang==='ar'
+    ? ('المسار على دورين: امشي لحد '+pick.name+' على الدور '+WKX.ff+'، وبعدها تكمّل على الدور '+WKX.tf+'.')
+    : ('Two floors: walk to '+pick.name+' on floor '+WKX.ff+', then continue on floor '+WKX.tf+'.'));
+  return true;
+}
+
+function wkSay(title, text){
+  var b=document.createElement('div');
+  var p=document.createElement('div'); p.className='wk-note';
+  p.style.cssText='font-size:15px;line-height:1.9;margin-bottom:10px';
+  p.textContent=text;
+  b.appendChild(p);
+  var ok=document.createElement('button'); ok.className='wk-item';
+  ok.innerHTML='<span class="ic">&#10003;</span><span>'+(lang==='ar'?'تمام':'OK')+'</span>';
+  ok.onclick=wkModalClose;
+  b.appendChild(ok);
+  wkModal(title, b);
+}
+function wkPhaseDone(){
+  if(!(WKX && WKX.phase===0 && WKX.pick && WKR)) return false;
+  var c=WKX.pick, tf=WKX.tf, ar=(lang==='ar');
+  var b=document.createElement('div');
+  var p1=document.createElement('div'); p1.className='wk-note';
+  p1.style.cssText='font-size:16px;line-height:1.9;margin-bottom:10px';
+  p1.textContent=ar
+    ? ('انت عند '+c.name+'. اركبه و'+(c.up?'اطلع':'انزل')+' للدور '+tf+'.')
+    : ('You are at '+c.name+'. Ride '+(c.up?'up':'down')+' to floor '+tf+'.');
+  b.appendChild(p1);
+  var bt=document.createElement('button'); bt.className='wk-item';
+  bt.innerHTML='<span class="ic">&#9650;</span><span>'+(ar?('وصلت الدور '+tf+' — كمّل المشي'):('I am on floor '+tf+' — keep walking'))+'</span>';
+  bt.onclick=function(){ wkModalClose(); wkPhaseNext() };
+  b.appendChild(bt);
+  wkModal(ar?'غيّر الدور':'Change floor', b);
+  return true;
+}
+
+function wkPhaseNext(){
+  if(!(WKX && WKX.pick)) return;
+  var c=WKX.pick, ar=(lang==='ar');
+  try{ setFloor(String(WKX.tf)) }catch(e){}
+  var r=wkBuild({name:c.name,p:c.pB}, WKX.to);
+  if(!r){
+    wkNote(ar?('مش لاقي مسار من '+c.name+' على الدور '+WKX.tf+' للوجهة — دوس «أنا هنا» وحدد مكانك'):('No route from '+c.name+' on floor '+WKX.tf+' to the destination'));
+    WKX=null; return;
+  }
+  WKX.phase=1;
+  WKR=r; wkReal=r.pts[0].slice(); wkReplanAt=0; wkReplanN=0; wkReplanOff=0; wkDevSteps=0; wkReplanHide();
+  $('#wkTitle').textContent=wkName(WKX.from.name)+' ← '+wkName(WKX.to.name);
+  wkDraw(); wkRender(); wkZoomRoute();
+  wkNote(ar?('الدور '+WKX.tf+' — '+WKR.steps.length+' خطوات للوجهة'):('Floor '+WKX.tf+' — '+WKR.steps.length+' legs to the shop'));
+}
+
 function wkStart(){
   if(!(wkFrom&&wkTo)) return;
   try{ wkAutoSteps(true) }catch(e){}
   try{ wkWrongWatch(true) }catch(e){}
   wkRouteStart=Date.now(); wkOriCnt=0; wkOriAbsCnt=0; wkHist=[]; wkOriRelCnt=0; wkRHist=[]; wkCStatUpdate();
+  WKX=null;
+  var xf=wkFloorOfPlace(wkFrom)||(wkFrom&&wkFrom.loc?wkLocFloor:null), xt=wkFloorOfPlace(wkTo);
+  if(xf && xt && String(xf)!==String(xt)){
+    if(hasNav(String(xf)) && hasNav(String(xt))){
+      if(wkStartCross(xf,xt)) return;
+      wkSay(lang==='ar'?'مش هينفع مسار بين دورين':'Two different floors',
+            lang==='ar'
+              ? ('مفيش أسانسير ولا سلم كهربا موصول بالدورين دول على الخريطة ('+wkFloorLabel(xf)+' ← '+wkFloorLabel(xt)+'). اختار مكان على نفس الدور.')
+              : ('No lift or escalator on the map connects those two floors. Pick a place on the same floor.'));
+      return;
+    }
+    wkSay(lang==='ar'?'مش هينفع مسار بين دورين':'Two different floors',
+          lang==='ar'
+            ? ('المشي متغطي على الأدوار ١–٤ بس. '+wkFloorLabel(xt)+' لسه مش متغطي، فمش هينفع مسار ليه دلوقتي.')
+            : ('Walking covers floors 1-4 only, so there is no route to that floor yet.'));
+    return;
+  }
   var r=wkBuild(wkFrom,wkTo);
   if(r && r.blocked){ wkBlockedModal(); return }
   if(!r){ wkNote(lang==='ar'?'مش لاقي مسار بين النقطتين':'No route found'); wkBlockedModal(true); return }
@@ -3857,7 +3989,7 @@ function wkReplan(from){
 $('#wkDone').onclick=function(){
   if(!WKR) return;
   var last=WKR.steps.length-1;
-  if(WKR.i>=last){ wkArriveShow(); }
+  if(WKR.i>=last){ if(!wkPhaseDone()) wkArriveShow(); }
   else wkGoTo(WKR.i+1,0);
 };
 
