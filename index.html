@@ -704,7 +704,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.28';
+var APP_V='v1.29';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -1174,6 +1174,7 @@ function setFloor(k){
   try{ placesDraw() }catch(e){}
   try{ applySel() }catch(e){}
   try{ namesDraw() }catch(e){}
+  try{ if(typeof wkTitleRefresh==='function') wkTitleRefresh() }catch(e){}
 }
 /* put the highlight back on the selected unit for whatever floor is now on screen */
 /* idempotent on purpose: re-running it must not blink the shape, so the unit that is already
@@ -2396,7 +2397,7 @@ function wkLabels(){
   if(typeof WKR!=='undefined' && WKR && typeof wkFrom!=='undefined' && wkFrom && typeof wkTo!=='undefined' && wkTo){
     set('#wkTitle',wkName(wkFrom.name)+' ← '+wkName(wkTo.name));
   } else {
-    set('#wkTitle',wt('title'));
+    set('#wkTitle',(lang==='ar'?'المشي · ':'Walking · ')+wkFloorLabel(floor));
   }
   var f=$('#wkFrom'), t=$('#wkTo');
   if(f&&f.classList.contains('empty')) f.textContent=wt('pickFrom');
@@ -2589,7 +2590,9 @@ function wkTurnWord(d){
 var WKR=null, wkHead=null, wkOff=null, wkListening=false, wkAccPrev=0, wkLastStep=0;
 var wkFrom=null, wkTo=null;
 
+var wkModalAt=0;
 function wkModal(title,body,onopen){
+  wkModalAt=Date.now();
   $('#wkModalTitle').textContent=title;
   var b=$('#wkModalBody'); b.innerHTML='';
   if(typeof body==='string') b.innerHTML=body; else b.appendChild(body);
@@ -2598,7 +2601,10 @@ function wkModal(title,body,onopen){
 }
 function wkModalClose(){ $('#wkModal').classList.remove('on') }
 $('#wkModalClose').onclick=wkModalClose;
-$('#wkModal').addEventListener('click',function(e){ if(e.target===this) wkModalClose() });
+$('#wkModal').addEventListener('click',function(e){
+  /* a tap that lands on the fresh overlay in the same gesture must not close the sheet it just opened */
+  if(e.target===this && Date.now()-wkModalAt>420) wkModalClose();
+});
 
 /* ---------- pickers ---------- */
 function wkPickLandmark(cb,title){
@@ -2611,14 +2617,14 @@ function wkPickLandmark(cb,title){
   Object.keys(NAVD.dest).forEach(function(si){
     var d=NAVD.dest[si];
     if(!STORES[si]) return;
-    shops.push({n:STORES[si].n,p:d.c,r:d.r,si:+si});
+    shops.push({n:STORES[si].n,p:d.c,r:d.r,si:+si,f:floorOfSi(si)||floor});
   });
   shops.sort(function(a,b){ return String(a.n).localeCompare(String(b.n),'ar') });
   function row(it,isLand){
     var bt=document.createElement('button'); bt.className='wk-item';
     bt.innerHTML='<span class="ic">'+(isLand?'&#9679;':'&#9632;')+'</span><span dir="auto">'+it.n+'</span>'+
-      (isLand?'':'<span class="fl">'+floorTag(floor)+'</span>');
-    bt.onclick=function(){ wkModalClose(); cb(isLand?{name:it.n,p:it.p,land:it.land}:{name:it.n,p:it.p,rect:it.r,si:it.si}) };
+      (isLand?'':'<span class="fl">'+floorTag(it.f||floor)+'</span>');
+    bt.onclick=function(){ wkModalClose(); cb(isLand?{name:it.n,p:it.p,land:it.land}:{name:it.n,p:it.p,rect:it.r,si:it.si,floor:it.f}) };
     return bt;
   }
   function group(txt){ var h=document.createElement('div'); h.className='wk-group'; h.textContent=txt; return h }
@@ -2669,8 +2675,8 @@ function wkPickStore(cb){
       if(q && !hitName(it.n,q)) continue;
       shown++;
       var bt=document.createElement('button'); bt.className='wk-item';
-      bt.innerHTML='<span class="ic">&#9632;</span><span dir="auto">'+dsp(it.n)+'</span><span class="fl">'+floorTag(floor)+'</span>';
-      (function(it){ bt.onclick=function(){ wkModalClose(); cb({name:it.n,p:it.d.c,rect:it.d.r,si:it.si}) } })(it);
+      bt.innerHTML='<span class="ic">&#9632;</span><span dir="auto">'+dsp(it.n)+'</span><span class="fl">'+floorTag(floorOfSi(it.si)||floor)+'</span>';
+      (function(it){ bt.onclick=function(){ wkModalClose(); cb({name:it.n,p:it.d.c,rect:it.d.r,si:it.si,floor:floorOfSi(it.si)||floor}) } })(it);
       list.appendChild(bt);
     }
     if(!shown){ var e=document.createElement('div'); e.className='wk-note'; e.textContent=T[lang].none; list.appendChild(e) }
@@ -2681,6 +2687,23 @@ function wkPickStore(cb){
 }
 
 /* ---------- place picker: parking / gates / floors ---------- */
+/* centre and outline of a shop's own shape on a given floor (where no door point is stored) */
+function wkShapeOf(si,f){
+  if(si===undefined||si===null) return null;
+  var k=String(f);
+  if(k!==String(floor)){ try{ setFloor(k) }catch(e){} }
+  var st=STORES[si]; if(!st||!st.u) return null;
+  var u=null;
+  st.u.forEach(function(x){ if(!u && String(x.f)===k && x.i) u=x });
+  if(!u) return null;
+  var el=document.getElementById(u.i);
+  if(!el) return null;
+  try{
+    var bb=el.getBBox();
+    if(!bb.width || !bb.height) return null;
+    return {p:[bb.x+bb.width/2, bb.y+bb.height/2], rect:[bb.x,bb.y,bb.width,bb.height]};
+  }catch(e){ return null }
+}
 function wkPickPlace(opts){
   var onPick=opts.onPick;
   var gates=NAVD_F1.land.filter(function(l){ return /^Gate/.test(l.k) });
@@ -2733,14 +2756,18 @@ function wkPickPlace(opts){
   function pickShop(it){
     wkModalClose();
     var nv=navFor(it.f);
-    if(nv && nv.dest[it.si]){
+    if(nv){
       var d=nv.dest[it.si];
-      onPick({name:it.n,p:d.c,rect:d.r,si:it.si,floor:String(it.f)});
-    } else {
+      if(d && d.c){ onPick({name:it.n,p:d.c,rect:d.r,si:it.si,floor:String(it.f)}); return }
+      /* floors 5 and 6 have no stored door points: measure the shop's own shape instead */
+      var sh=wkShapeOf(it.si,it.f);
+      if(sh){ onPick({name:it.n,p:sh.p,rect:sh.rect,si:it.si,floor:String(it.f)}); return }
+    }
+    {
       try{ select(it.si,it.ui) }catch(e){}
       wkNote(lang==='ar'
-        ? ('المشي متغطي على الأدوار ١–٤ دلوقتي — '+floorTag(it.f)+' لسه مش متغطي، بس دي مكانها على الخريطة')
-        : ('Walking routes cover floors 1–4 for now — '+floorTag(it.f)+' is not covered yet, but here it is on the map'));
+        ? ('المشي متغطي على أدوار '+wkNavFloorsLabel()+' — '+floorTag(it.f)+' لسه مش متغطي، بس دي مكانها على الخريطة')
+        : ('Walking routes cover floors '+wkNavFloorsLabel()+' for now — '+floorTag(it.f)+' is not covered yet, but here it is on the map'));
     }
   }
   function pickParkLift(l,park){
@@ -3977,8 +4004,63 @@ $('#wkClose').onclick=wkClose;
 $('#wkCStat').onclick=function(){ wkCompassFix() };
 (function(){ var ab=$('#wkArrowBox'); if(ab) ab.onclick=function(){ wkCompassFix() } })();
 
-$('#wkFrom').onclick=function(){ wkPickPlace({title:wt('pickFrom'),onPick:function(v){ wkFrom=v; $('#wkFrom').textContent=dsp(v.name); $('#wkFrom').className='wk-pick'; wkReady() }}) };
-$('#wkTo').onclick=function(){ wkPickPlace({title:wt('pickTo'),onPick:function(v){ wkTo=v; $('#wkTo').textContent=dsp(v.name); $('#wkTo').className='wk-pick'; wkReady() }}) };
+function wkTitleRefresh(){
+  var t=document.getElementById('wkTitle'); if(!t) return;
+  if(WKR && wkFrom && wkTo){ t.textContent=wkName(wkFrom.name)+' ← '+wkName(wkTo.name); return }
+  t.textContent=(lang==='ar'?'المشي · ':'Walking · ')+wkFloorLabel(floor);
+}
+function wkFollowFloor(f,quiet){
+  if(f===undefined||f===null||f==='') return;
+  var k=String(f), moved=false;
+  if(k!==String(floor)){ try{ setFloor(k); moved=true }catch(e){} }
+  wkTitleRefresh();
+  if(moved && !quiet) wkNote(lang==='ar'
+    ? ('الخريطة بقت على '+wkFloorLabel(k)+'.')
+    : ('The map is now on '+wkFloorLabel(k)+'.'));
+  if(!hasNav(k)) wkNote(lang==='ar'
+    ? ('المشي لسه على أدوار '+wkNavFloorsLabel()+' — '+wkFloorLabel(k)+' مفيهاش مسارات بعد.')
+    : ('Walking covers floors '+wkNavFloorsLabel()+' so far — '+wkFloorLabel(k)+' has no routes yet.'));
+}
+function wkPickStart(){
+  var done=false;
+  function picked(v){
+    done=true;
+    wkFrom=v;
+    var f=$('#wkFrom'); if(f){ f.textContent=dsp(v.name); f.className='wk-pick' }
+    if(v && v.floor) wkFollowFloor(v.floor);
+    wkReady(); wkTitleRefresh();
+  }
+  try{ wkPickPlace({title:wt('pickFrom'), onPick:picked}) }catch(e){ }
+  if(!done){
+    setTimeout(function(){
+      if(done) return;
+      if(!document.getElementById('wkModal').classList.contains('on')){
+        try{ wkPickPlace({title:wt('pickFrom'), onPick:picked}) }
+        catch(e){
+          try{ wkPickStore(picked) }
+          catch(e2){ wkNote(lang==='ar'?'مش عارف أفتح قائمة الأماكن — جرّب تاني':'Could not open the place list — try again') }
+        }
+      }
+    },260);
+  }
+}
+function wkPickDest(){
+  function picked(v){
+    wkTo=v;
+    var t=$('#wkTo'); if(t){ t.textContent=dsp(v.name); t.className='wk-pick' }
+    if(v && v.floor) wkFollowFloor(v.floor);
+    wkReady(); wkTitleRefresh();
+  }
+  try{ wkPickPlace({title:wt('pickTo'), onPick:picked}) }
+  catch(e){
+    try{ wkPickStore(picked) }
+    catch(e2){ wkNote(lang==='ar'?'مش عارف أفتح قائمة المحلات — جرّب تاني':'Could not open the shop list — try again') }
+  }
+}
+$('#wkFrom').onclick=wkPickStart;
+(function(){ var l=document.getElementById('wkFromLbl'); if(l){ l.style.cursor='pointer'; l.onclick=wkPickStart } })();
+$('#wkTo').onclick=wkPickDest;
+(function(){ var l=document.getElementById('wkToLbl'); if(l){ l.style.cursor='pointer'; l.onclick=wkPickDest } })();
 function wkReady(){ $('#wkGo').disabled=!(wkFrom&&wkTo) }
 $('#wkDemo').onclick=function(){
   var g=null;
@@ -4125,8 +4207,8 @@ function wkStart(){
     }
     wkSay(lang==='ar'?'مش هينفع مسار بين دورين':'Two different floors',
           lang==='ar'
-            ? ('المشي متغطي على الأدوار ١–٤ بس. '+wkFloorLabel(xt)+' لسه مش متغطي، فمش هينفع مسار ليه دلوقتي.')
-            : ('Walking covers floors 1-4 only, so there is no route to that floor yet.'));
+            ? ('المشي متغطي على أدوار '+wkNavFloorsLabel()+' بس. '+wkFloorLabel(xt)+' لسه مش متغطي، فمش هينفع مسار ليه دلوقتي.')
+            : ('Walking covers floors '+wkNavFloorsLabel()+' only, so there is no route to that floor yet.'));
     return;
   }
   var r=wkBuild(wkFrom,wkTo);
