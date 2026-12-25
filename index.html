@@ -704,7 +704,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.29';
+var APP_V='v1.30';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -1163,6 +1163,8 @@ function setFloor(k){
   navActivate(k);
   var f=FL[k];
   svg.innerHTML=f.svg;
+  /* the plan's shapes are brand new nodes: drop every bubble that still points at the old ones */
+  try{ if(typeof OFFEL!=='undefined'){ OFFEL.floor=null; OFFEL.length=0; OFFEL.dirty=true } }catch(e){}
   try{ flatifyMap(svg) }catch(e){}
   svg.classList.remove('hasSel');
   CB={}; 
@@ -5263,7 +5265,7 @@ function offerBuild(){
     w.appendChild(t); w.appendChild(d); w.appendChild(b);
     var mk=document.createElement('div'); mk.className='offmark'; mk.textContent='%';
     box.appendChild(w); box.appendChild(mk);
-    OFFEL.push({si:si,el:el,ui:ui,node:b,p:p,s:sc,of:of,wrap:w,mark:mk});
+    OFFEL.push({si:si,el:el,uid:u.i,ui:ui,node:b,p:p,s:sc,of:of,wrap:w,mark:mk});
   });
 }
 function offerLevel(){
@@ -5283,6 +5285,14 @@ function offerSetLevel(lvl){
 function offerSync(){
   var box=document.getElementById('offerTags'); if(!box) return;
   if(OFFEL.floor!==floor) offerBuild();
+  if(OFFEL.length){
+    var dead=false;
+    for(var di=0;di<OFFEL.length;di++){
+      var e0=OFFEL[di].el;
+      if(!e0 || !e0.isConnected || !document.body.contains(e0)){ dead=true; break }
+    }
+    if(dead) offerBuild();
+  }
   if(!OFFEL.length) return;
   if(typeof vb==='undefined'||!vb) return;
   var wr=wrapRect();
@@ -5323,9 +5333,29 @@ function offerPlace(s){
   var list=OFFEL.slice();
   if(lvl===0) list.sort(function(a,b){ return (parseFloat(b.of.pct)||0)-(parseFloat(a.of.pct)||0) });
   var cap=(lvl===0?6:99), placed=[], shown=0;
+  var plate=null;
+  try{
+    var pl0=svg.querySelector('path[fill="#f9ecd0"], polygon[fill="#f9ecd0"]');
+    if(pl0) plate=pl0.getBBox();
+  }catch(e){}
   list.forEach(function(o){
+    /* the shape may have been re-created since the bubble was built: always look it up again */
+    if(o.uid){
+      var fresh=document.getElementById(o.uid);
+      if(fresh && fresh!==o.el) o.el=fresh;
+    }
     var r=null; try{ r=o.el.getBoundingClientRect() }catch(e){}
-    if(!r||(!r.width&&!r.height)){ o.wrap.style.display='none'; o.mark.style.display='none'; return }
+    if(!r||(!r.width&&!r.height)){ o.wrap.style.display='none'; o.mark.style.display='none'; OFFEL.dirty=true; return }
+    /* a bubble belongs on its shop, never floating over the empty area beside the plan */
+    if(plate){
+      var bb0=null; try{ bb0=o.el.getBBox() }catch(e){}
+      if(bb0){
+        var ccx=bb0.x+bb0.width/2, ccy=bb0.y+bb0.height/2;
+        if(ccx<plate.x-1 || ccx>plate.x+plate.width+1 || ccy<plate.y-1 || ccy>plate.y+plate.height+1){
+          o.wrap.style.display='none'; o.mark.style.display='none'; return;
+        }
+      }
+    }
     var ax=r.left-wr.left, ay=r.top-wr.top, aw=r.width, ah=r.height, cx=ax+aw/2;
     /* the little % badge stays on every shop that has an offer */
     var mu=toUser(cx+wr.left, ay+ah/2+wr.top);
