@@ -702,7 +702,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.21';
+var APP_V='v1.22';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -2690,7 +2690,9 @@ function wkPickPlace(opts){
 }
 
 /* ---------- route building ---------- */
+var wkBlockInfo=null;
 function wkBuild(from,to){
+  wkBlockInfo=null;
   var tf=wkFloorOfPlace(to)||floor;
   if(!hasNav(tf)) tf='1';
   var ff=wkFloorOfPlace(from);
@@ -2700,6 +2702,7 @@ function wkBuild(from,to){
     wkNote(lang==='ar'
       ? ('الأدوار مختلفة ('+wkFloorLabel(ff)+' ← '+wkFloorLabel(tf)+'). المسار جوه دور واحد: اختار مكانك على '+wkFloorLabel(tf)+'.')
       : ('Different floors ('+wkFloorLabel(ff)+' → '+wkFloorLabel(tf)+'). A route stays on one floor: pick your spot on '+wkFloorLabel(tf)+'.'));
+    wkBlockInfo={ff:ff,tf:tf,to:(to&&to.name)||'',from:(from&&from.name)||'',fromLoc:!!(from&&from.loc)};
     return {blocked:true};
   }
   if(floor!==tf) setFloor(tf);
@@ -2750,6 +2753,39 @@ function wkBuild(from,to){
   }
   var total=0; steps.forEach(function(s){ total+=s.m });
   return {steps:steps,i:0,count:0,pts:r.pts,from:from,to:to,total:total,side:side,st:st};
+}
+function wkBlockedModal(noRoute){
+  var ar=(lang==='ar'), b=document.createElement('div');
+  var ff=wkBlockInfo?wkBlockInfo.ff:null, tf=wkBlockInfo?wkBlockInfo.tf:null, tn=(wkBlockInfo&&wkBlockInfo.to)||'';
+  var p1=document.createElement('div'); p1.className='wk-note';
+  p1.style.cssText='font-size:15px;line-height:1.8;margin-bottom:8px';
+  if(noRoute){
+    p1.textContent=ar?('مفيش مسار بين النقطتين على الدور ده. جرّب تحدد مكانك بـ«موقعي»، أو اختار وجهة تانية.')
+                     :('No route between these two points on this floor. Set your location, or pick another destination.');
+  } else {
+    var fns=(wkBlockInfo&&wkBlockInfo.from)||'', floc=!!(wkBlockInfo&&wkBlockInfo.fromLoc);
+    p1.textContent=ar?('الوجهة '+dsp(tn)+' على '+wkFloorLabel(tf)+'. '+(floc?('وانت على '+wkFloorLabel(ff)+'.'):('والبداية '+dsp(fns)+' على '+wkFloorLabel(ff)+'.')))
+                     :('Destination '+tn+' is on '+wkFloorLabel(tf)+'. '+(floc?('You are on '+wkFloorLabel(ff)+'.'):('Start '+fns+' is on '+wkFloorLabel(ff)+'.')));
+  }
+  b.appendChild(p1);
+  var p2=document.createElement('div'); p2.className='wk-note';
+  p2.style.cssText='font-size:15px;line-height:1.8;margin-bottom:10px';
+  p2.textContent=noRoute
+    ? (ar?'دوس «موقعي — حدد مكانك بالظبط» وانت واقف، وبعدين ابدأ المسار.':'Tap «my location» where you are standing, then start the route again.')
+    : (ar?('المسار بيمشي جوه دور واحد. عشان توصل: انزل '+wkFloorLabel(tf)+'، واختار مكانك هناك بـ«موقعي»، وابدأ المسار. أو اختار وجهة على '+wkFloorLabel(ff)+'.')
+          :('A route stays on one floor. To get there: go to '+wkFloorLabel(tf)+', set your location there and start the route. Or pick a destination on '+wkFloorLabel(ff)+'.'));
+  b.appendChild(p2);
+  if(!noRoute && tf){
+    var bt=document.createElement('button'); bt.className='wk-item';
+    bt.innerHTML='<span class="ic">#</span><span>'+(ar?('وريني '+wkFloorLabel(tf)):('Show '+wkFloorLabel(tf)))+'</span>';
+    bt.onclick=function(){ wkModalClose(); try{ setFloor(String(tf)) }catch(e){} };
+    b.appendChild(bt);
+  }
+  var ok=document.createElement('button'); ok.className='wk-item';
+  ok.innerHTML='<span class="ic">&#10003;</span><span>'+(ar?'تمام':'OK')+'</span>';
+  ok.onclick=wkModalClose;
+  b.appendChild(ok);
+  wkModal(ar?'مش هينفع مسار بين دورين':'Two different floors', b);
 }
 function wkText(s){
   var m=Math.round(s.m), n=s.steps;
@@ -3745,8 +3781,8 @@ function wkStart(){
   try{ wkWrongWatch(true) }catch(e){}
   wkRouteStart=Date.now(); wkOriCnt=0; wkOriAbsCnt=0; wkHist=[]; wkOriRelCnt=0; wkRHist=[]; wkCStatUpdate();
   var r=wkBuild(wkFrom,wkTo);
-  if(r && r.blocked) return;
-  if(!r){ wkNote(lang==='ar'?'مش لاقي مسار بين النقطتين':'No route found'); return }
+  if(r && r.blocked){ wkBlockedModal(); return }
+  if(!r){ wkNote(lang==='ar'?'مش لاقي مسار بين النقطتين':'No route found'); wkBlockedModal(true); return }
   WKR=r; wkReal=r.pts[0].slice(); wkReplanAt=0; wkReplanN=0; wkReplanOff=0; wkDevSteps=0; wkReplanHide();
   try{ evSend('walk') }catch(e){}
   $('#wkSetup').hidden=true; $('#wkRun').hidden=false;
