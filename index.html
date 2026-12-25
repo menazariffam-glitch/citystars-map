@@ -409,6 +409,7 @@ body.walkRun main{background:linear-gradient(180deg,#fdf3dc 0%,#f8ecd2 100%)}
 .zoomctl #mapCompass{width:44px;height:auto;border-radius:14px;padding:2px 0 3px;display:flex;flex-direction:column;align-items:center;gap:1px;background:#fffdf7;box-shadow:0 4px 12px rgba(6,42,62,.22)}
 .zoomctl #mapCompass svg{width:36px;height:36px;display:block}
 .zoomctl #mapCompass.off svg{opacity:.42}
+.zoomctl #carBtn svg{width:21px;height:21px;display:block}
 #mcTxt{font-size:8.5px;line-height:1.05;color:#5b6b77;max-width:46px;text-align:center;white-space:nowrap;overflow:hidden}
 #mapCompass #mcNo{display:none}
 #mapCompass.off #mcNo{display:block}
@@ -604,6 +605,7 @@ body.walkRun #offerTags{display:none}
       </svg>
       <span id="mcTxt"></span>
     </button>
+    <button id="carBtn" aria-label="My car" title="My car"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 14.6l1.3-3.7a2 2 0 0 1 1.9-1.4h9.2a2 2 0 0 1 1.9 1.4l1.3 3.7v2.6a.9.9 0 0 1-.9.9h-.8a.9.9 0 0 1-.9-.9v-.5H6.8v.5a.9.9 0 0 1-.9.9H5.1a.9.9 0 0 1-.9-.9z" fill="currentColor"/><circle cx="7.8" cy="16.9" r="1.6" fill="currentColor"/><circle cx="16.2" cy="16.9" r="1.6" fill="currentColor"/></svg></button>
     <button id="zin" aria-label="zoom in">+</button>
     <button id="zout" aria-label="zoom out">&minus;</button>
     <button id="rot" aria-label="rotate" style="font-size:16px">&#8635;</button>
@@ -723,7 +725,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.32';
+var APP_V='v1.33';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -2729,6 +2731,13 @@ function carLevelLabel(l){
 }
 function carPaint(){
   var c=carGet(), ar=(lang==='ar');
+  var cb=document.getElementById('carBtn');
+  if(cb){
+    if(c) cb.classList.add('on'); else cb.classList.remove('on');
+    cb.title=c?(ar?'عربيتك محفوظة — وديني للعربية':'Your car is saved — take me to my car')
+              :(ar?'احفظ مكان العربية':'Save my car');
+    cb.setAttribute('aria-label',cb.title);
+  }
   var save=document.getElementById('wkCarSave'), go=document.getElementById('wkCarGo'),
       clr=document.getElementById('wkCarClear'), note=document.getElementById('wkCarNote');
   if(!save||!go||!clr||!note) return;
@@ -3295,6 +3304,11 @@ function wkAfterLoc(){
     else { var cb=wkAddCapture; wkAddCapture=null; try{ cb(wkLoc) }catch(e){}; return }
   }
   if(wkLocPurpose==='nearest'){ wkLocPurpose=null; try{ showNearest() }catch(e){}; return }
+  if(wkLocPurpose && wkLocPurpose.indexOf('svc:')===0){
+    var kd=wkLocPurpose.slice(4); wkLocPurpose=null;
+    try{ showNearestService(kd) }catch(e){}
+    return;
+  }
   if(!wkTo) wkPickDestAndGo();
 }
 function wkZoomLoc(){
@@ -4377,6 +4391,10 @@ function wkStart(){
   setTimeout(function(){ if(wkHead===null) wkNote(wt('noCompass')); else wkNote(wt('alignHint')) },700);
 }
 $('#wkStep').onclick=function(){ wkCount(1) };
+$('#carBtn').onclick=function(){
+  var c=carGet();
+  if(c) carGo(); else carSaveFlow();
+};
 $('#wkCarSave').onclick=function(){ carSaveFlow() };
 $('#wkCarGo').onclick=function(){ carGo() };
 $('#wkCarClear').onclick=function(){
@@ -5680,18 +5698,7 @@ function showCat(id){
     renderStoreList(ol, ((lang==='ar')?'عروض النهارده':'Today\u2019s offers')+' · '+ol.length+(lang==='ar'?' محل':' stores'));
     return;
   }
-  if(c.svc){
-    if(!SVCALL.length) svcIndexAll();
-    var slist=[];
-    SVCALL.forEach(function(sv){ if(sv.kind===c.svc) slist.push({svc:sv, fl:sv.floor}) });
-    slist.sort(function(a,b){
-      var fa=ORDER.indexOf(a.fl), fb=ORDER.indexOf(b.fl);
-      if(fa!==fb) return fa-fb;
-      return String(a.svc.id).localeCompare(String(b.svc.id));
-    });
-    renderStoreList(slist, catName(c)+' · '+slist.length+(lang==='ar'?' مكان':' places'));
-    return;
-  }
+  if(c.svc){ showNearestService(c.svc); return; }
   var list=[];
   STORES.forEach(function(st,si){
     if(CATOF[si]!==id) return;
@@ -5736,6 +5743,144 @@ function showNearest(){
   nearMode=true; activeCat=null; renderCats();
   try{ var qi=document.getElementById('q'); if(qi){ qi.value=''; } }catch(e){}
   showAllStores();
+}
+/* a service (toilet, ATM, prayer room...): ask where he is, then nearest first,
+   his own floor before any other, with the distance on each and a walk to it */
+function svcNameAr(kind){
+  return ({wc:'حمامات',disabledwc:'حمامات ذوي الاحتياجات',atm:'صراف',malemosque:'مصلى',
+           mosque:'مصلى',babycare:'مكان تغيير البيبي',info:'استعلامات'})[kind]||kind;
+}
+var SVCPOS={}, SVCPOSF={};
+/* a service's point on the plan: read from the floor's own shapes, kept, so the list can
+   measure a real walking distance instead of guessing */
+function svcPosFloor(k){
+  k=String(k); if(SVCPOSF[k]) return;
+  var back=String(floor);
+  try{
+    if(back!==k) setFloor(k);
+    svcScan();
+    Object.keys(SVC).forEach(function(id){ var o=SVC[id]; if(o&&o.x!=null) SVCPOS[id]={x:o.x,y:o.y,floor:String(o.floor)} });
+    SVCPOSF[k]=1;
+  }catch(e){}
+  if(String(floor)!==back){ try{ setFloor(back); svcScan() }catch(e){} }
+}
+function svcPos(sv){
+  if(!sv) return null;
+  var o=SVC[sv.id];
+  if(o&&o.x!=null){ SVCPOS[sv.id]={x:o.x,y:o.y,floor:String(o.floor)} }
+  if(SVCPOS[sv.id]) return SVCPOS[sv.id];
+  try{ svcPosFloor(sv.floor) }catch(e){}
+  return SVCPOS[sv.id]||null;
+}
+function showNearestService(kind){
+  var ar=(lang==='ar');
+  if(!SVCALL.length) svcIndexAll();
+  var a=nearAnchor();
+  if(!a){
+    /* ask where he is, and come straight back to this list once he answers */
+    try{
+      wkLocPurpose='svc:'+kind;
+      wkAddCapture=function(){ setTimeout(function(){ showNearestService(kind) },120) };
+      wkAddAt=Date.now();
+      wkLocFlow();
+      return;
+    }catch(e){ wkLocPurpose=null; wkAddCapture=null }
+  }
+  var fl0=String((typeof wkLocFloor!=='undefined'&&wkLocFloor)?wkLocFloor:floor);
+  if(String(floor)!==fl0){ try{ setFloor(fl0) }catch(e){} }
+  try{ svcPosFloor(fl0) }catch(e){}
+  var list=[];
+  SVCALL.forEach(function(sv){
+    if(sv.kind!==kind) return;
+    var same=String(sv.floor)===fl0;
+    var d=null;
+    if(same){
+      var pp=svcPos(sv);
+      if(pp){
+        var rt=null; try{ rt=wkRoute(a.p,[pp.x,pp.y]) }catch(e){}
+        var len=(rt&&rt.len>0.5)?rt.len:Math.hypot(pp.x-a.p[0],pp.y-a.p[1]);
+        d=len*wkS();
+      }
+    }
+    list.push({svc:sv, same:same, d:d, fl:sv.floor});
+  });
+  list.sort(function(x,y){
+    if(x.same!==y.same) return x.same?-1:1;
+    if(x.same && y.same) return (x.d==null?1e9:x.d)-(y.d==null?1e9:y.d);
+    var fx=ORDER.indexOf(x.fl), fy=ORDER.indexOf(y.fl);
+    if(fx!==fy) return fx-fy;
+    return String(x.svc.id).localeCompare(String(y.svc.id));
+  });
+  results.innerHTML='';
+  var hd=document.createElement('div'); hd.className='nearhead';
+  var nmEl=document.createElement('span'); nmEl.className='nh';
+  nmEl.textContent=(ar?'أقرب ':'nearest ')+(ar?svcNameAr(kind):svcName(kind));
+  hd.appendChild(nmEl);
+  var pl=document.createElement('span'); pl.className='nhp';
+  pl.textContent='· '+(ar?'من ':'from ')+dsp(a.n);
+  hd.appendChild(pl);
+  var chg=document.createElement('button'); chg.className='nhc'; chg.textContent=(ar?'غيّر':'Change');
+  chg.onclick=function(){ wkPickStore(function(v){ nearRef={p:v.p,n:v.name}; showNearestService(kind) }) };
+  hd.appendChild(chg);
+  results.appendChild(hd);
+  var cnt=document.createElement('div'); cnt.className='rcount';
+  var sameN=list.filter(function(x){ return x.same }).length;
+  cnt.textContent=(ar?svcNameAr(kind):svcName(kind))+' · '+list.length+(ar?' مكان':' places')+
+                  ' · '+(ar?'على دورك ':'on your floor ')+sameN;
+  results.appendChild(cnt);
+  if(!sameN && list.length){
+    /* say it plainly: nothing of this kind on his floor */
+    var nf=document.createElement('div'); nf.className='rcount';
+    nf.style.color='#8a3b12';
+    nf.textContent=(ar?'مفيش ':'no ')+(ar?svcNameAr(kind):svcName(kind))+(ar?' على دورك — أقربهم على ':' on your floor — nearest is on ')+fshort(list[0].fl);
+    results.appendChild(nf);
+  }
+  var firstOther=true;
+  list.forEach(function(it){
+    if(!it.same && firstOther){
+      firstOther=false;
+      var sep=document.createElement('div'); sep.className='rcount';
+      sep.textContent=sameN?(ar?'أماكن على أدوار تانية':'places on other floors'):(ar?'أقربهم على أدوار تانية':'the nearest ones are on other floors');
+      results.appendChild(sep);
+    }
+    var b=document.createElement('button'); b.className='ritem';
+    var n=document.createElement('div'); n.className='nm'; n.dir='auto';
+    n.textContent=unitLabel(it.svc.id)||(ar?svcNameAr(kind):svcName(kind));
+    b.appendChild(n);
+    var bd=document.createElement('div'); bd.className='badges';
+    var fb=document.createElement('span'); fb.className='fb'; fb.textContent=fshort(it.fl); bd.appendChild(fb);
+    var db=document.createElement('span'); db.className='fb'+(it.same?'':' na');
+    db.textContent=(it.same&&it.d!=null)?(Math.round(it.d)+' '+(ar?'م':'m')):(it.same?(ar?'دورك':'your floor'):(ar?'دور تاني':'other floor'));
+    bd.appendChild(db);
+    var go=document.createElement('span'); go.className='fb go'; go.textContent=(ar?'وديني هناك':'take me there');
+    bd.appendChild(go);
+    b.appendChild(bd);
+    b.onclick=function(){ svcWalkTo(it.svc) };
+    results.appendChild(b);
+  });
+  if(!list.length){
+    var e=document.createElement('div'); e.className='rcount';
+    e.textContent=(ar?'مفيش أماكن من النوع ده':'none of these in the mall');
+    results.appendChild(e);
+  }
+  results.classList.add('on');
+}
+function svcWalkTo(sv){
+  var ar=(lang==='ar');
+  var sp=svcPos(sv);
+  if(!sp){ try{ results.classList.remove('on'); svcCard(sv); return }catch(e){} }
+  results.classList.remove('on'); q.blur(); activeCat=null; try{ renderCats() }catch(e){}
+  var hadLoc=wkLoc, hadFrom=wkFrom, hadFloor=wkLocFloor;
+  wkOpen();
+  if(hadLoc){
+    wkLoc=hadLoc; wkLocFloor=hadFloor; wkFrom=hadFrom||{name:(ar?'موقعى':'my spot'),p:hadLoc.p,loc:true};
+    var ff=document.getElementById('wkFrom'); if(ff){ ff.textContent=dsp(wkFrom.name); ff.className='wk-pick' }
+  }
+  wkTo={name:(ar?svcNameAr(sv.kind):svcName(sv.kind)), p:[sp.x,sp.y], floor:String(sv.floor)};
+  var t=document.getElementById('wkTo'); if(t){ t.textContent=dsp(wkTo.name); t.className='wk-pick' }
+  wkReady();
+  if(!hadLoc){ try{ wkLocFlow(); return }catch(e){} }
+  wkStart();
 }
 function wkDistTo(a,si){
   var d=NAVD.dest[String(si)]; if(!d||!d.c||!a||!a.p) return null;
