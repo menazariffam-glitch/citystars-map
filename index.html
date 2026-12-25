@@ -702,7 +702,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.20';
+var APP_V='v1.21';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -2694,12 +2694,13 @@ function wkBuild(from,to){
   var tf=wkFloorOfPlace(to)||floor;
   if(!hasNav(tf)) tf='1';
   var ff=wkFloorOfPlace(from);
+  if(!ff && from && from.loc && wkLocFloor) ff=String(wkLocFloor);
   var liftStart=!!(from.via || (from.land && /^Elevator/i.test(String(from.land))));
   if(ff && ff!==tf && !liftStart){
     wkNote(lang==='ar'
       ? ('الأدوار مختلفة ('+wkFloorLabel(ff)+' ← '+wkFloorLabel(tf)+'). المسار جوه دور واحد: اختار مكانك على '+wkFloorLabel(tf)+'.')
       : ('Different floors ('+wkFloorLabel(ff)+' → '+wkFloorLabel(tf)+'). A route stays on one floor: pick your spot on '+wkFloorLabel(tf)+'.'));
-    return null;
+    return {blocked:true};
   }
   if(floor!==tf) setFloor(tf);
   var tp=to.p, door=null;
@@ -2891,6 +2892,7 @@ function wkAttach(){ if(WKR) wkDraw() }
 
 /* ---------- my location ---------- */
 var wkLoc=null;
+var wkLocFloor=null;
 function wkTangentAt(p){
   var sp=wkSnap(p);
   if(!sp||!sp.a||!sp.b) return null;
@@ -2924,6 +2926,7 @@ function wkLocCandidates(PA, excludeSi, aCenter){
 }
 function wkSetLoc(p, facing, name){
   wkLoc={p:p,facing:facing,name:name||''};
+  wkLocFloor=(typeof floor!=='undefined'&&floor!==null&&floor!=='')?String(floor):null;
   wkF0=(facing===null?null:facing);
   wkFrom={name:name||wt('myLoc'),p:p,loc:true};
   var f=$('#wkFrom'); if(f){ f.textContent=dsp(wkFrom.name); f.className='wk-pick' }
@@ -2979,7 +2982,7 @@ function wkFinishLoc(v, PA, rightSi, kind){
     if(lp && lp.p) PA=lp.p;
   }
   var u=wkTangentAt(PA);
-  if(u && rightSi!==null && rightSi!==undefined){
+  if(u && rightSi!==null && rightSi!==undefined && NAVD.dest[rightSi]){
     var B=NAVD.dest[rightSi].c;
     var cr=u[0]*(B[1]-PA[1])-u[1]*(B[0]-PA[0]);
     if(Math.abs(cr)>0.12) facing=wkBearing([0,0], cr>0?u:[-u[0],-u[1]]);
@@ -3034,6 +3037,7 @@ function wkLocFlow(){
     wkPickStore(cb);
   };
   useFull(function(v){
+    if(v && v.floor && hasNav(String(v.floor)) && String(v.floor)!==String(floor)){ try{ setFloor(String(v.floor)) }catch(e){} }
     var PA=null;
     if(v.rect && v.si!==undefined){ var dp=wkDest(v.si,v.rect); if(dp) PA=dp.p }
     if(!PA) PA=v.p;
@@ -3103,7 +3107,7 @@ function wkPlaceEntries(){
   return out;
 }
 function wkRightPick(v, PA, tgt){
-  if(tgt && tgt.si!==undefined && tgt.si!==null){ wkFinishLoc(v, PA, tgt.si, 'right'); return }
+  if(tgt && tgt.si!==undefined && tgt.si!==null && NAVD.dest[String(tgt.si)]){ wkFinishLoc(v, PA, tgt.si, 'right'); return }
   var facing=null, u=wkTangentAt(PA);
   if(u && tgt && tgt.p){
     var cr=u[0]*(tgt.p[1]-PA[1])-u[1]*(tgt.p[0]-PA[0]);
@@ -3741,6 +3745,7 @@ function wkStart(){
   try{ wkWrongWatch(true) }catch(e){}
   wkRouteStart=Date.now(); wkOriCnt=0; wkOriAbsCnt=0; wkHist=[]; wkOriRelCnt=0; wkRHist=[]; wkCStatUpdate();
   var r=wkBuild(wkFrom,wkTo);
+  if(r && r.blocked) return;
   if(!r){ wkNote(lang==='ar'?'مش لاقي مسار بين النقطتين':'No route found'); return }
   WKR=r; wkReal=r.pts[0].slice(); wkReplanAt=0; wkReplanN=0; wkReplanOff=0; wkDevSteps=0; wkReplanHide();
   try{ evSend('walk') }catch(e){}
