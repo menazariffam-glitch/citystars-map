@@ -725,7 +725,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.43';
+var APP_V='v1.44';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -4374,7 +4374,7 @@ function wkNote(txt){
 }
 function wkRender(){
   if(!WKR) return;
-  WKR.steps.forEach(function(st){ st.text=wkText(st) });
+  WKR.steps.forEach(function(st){ st.text=(st&&st.pk)?st.pk:wkText(st) });
   var s=WKR.steps[WKR.i];
   $('#wkTurn').textContent=s.text;
   var sub=(lang==='ar')
@@ -4633,15 +4633,20 @@ function wkStartCross(ff,tf){
   WKX={pick:pick,ff:String(ff),tf:String(tf),from:wkFrom,to:wkTo,phase:0};
   WKR=r; wkReal=r.pts[0].slice(); wkReplanAt=0; wkReplanN=0; wkReplanOff=0; wkDevSteps=0; wkReplanHide();
   try{ evSend('walk') }catch(e){}
+  wkParkStep();
   $('#wkSetup').hidden=true; $('#wkRun').hidden=false;
   document.body.classList.add('walkRun');
   $('#walk').classList.remove('expanded');
   wkFitPanel();
   $('#wkTitle').textContent=wkName(wkFrom.name)+' ← '+wkName(wkTo.name);
   wkDraw(); wkRender(); wkZoomRoute(); wkCompassOn();
-  wkNote(lang==='ar'
-    ? ('المسار على دورين: امشي لحد '+pick.name+' على الدور '+WKX.ff+'، وبعدها تكمّل على الدور '+WKX.tf+'.')
-    : ('Two floors: walk to '+pick.name+' on floor '+WKX.ff+', then continue on floor '+WKX.tf+'.'));
+  wkNote(WK_PARK
+    ? (lang==='ar'
+        ? ('من '+WK_PARK.park+': اركب أسانسير '+WK_PARK.n+' لفوق للدور الأول، وبعدها تكمّل على الدور '+WKX.tf+' من عند '+pick.name+'.')
+        : ('From '+WK_PARK.park+': take Elevator '+WK_PARK.n+' up to Floor 1, then continue to floor '+WKX.tf+' from '+pick.name+'.'))
+    : (lang==='ar'
+        ? ('المسار على دورين: امشي لحد '+pick.name+' على الدور '+WKX.ff+'، وبعدها تكمّل على الدور '+WKX.tf+'.')
+        : ('Two floors: walk to '+pick.name+' on floor '+WKX.ff+', then continue on floor '+WKX.tf+'.')));
   return true;
 }
 
@@ -4688,9 +4693,32 @@ function wkPhaseNext(){
   WKR=r; wkReal=r.pts[0].slice(); wkReplanAt=0; wkReplanN=0; wkReplanOff=0; wkDevSteps=0; wkReplanHide();
   $('#wkTitle').textContent=wkName(WKX.from.name)+' ← '+wkName(WKX.to.name);
   wkDraw(); wkRender(); wkZoomRoute();
-  wkNote(ar?('الدور '+WKX.tf+' — '+WKR.steps.length+' خطوات للوجهة'):('Floor '+WKX.tf+' — '+WKR.steps.length+' legs to the shop'));
+  wkNote((ar?('الدور '+WKX.tf+' — '+WKR.steps.length+' خطوات للوجهة'):('Floor '+WKX.tf+' — '+WKR.steps.length+' legs to the shop'))+wkParkSuffix());
 }
 
+/* the parking lift leg, in words */
+/* the lift leg is the first step of the route, so the walk itself names the lift */
+function wkParkStep(){
+  if(!WK_PARK || !WKR || !WKR.steps || !WKR.steps.length) return;
+  if(WKR.steps[0] && WKR.steps[0].pk) return;
+  var t0=WKR.steps[0];
+  WKR.steps.unshift({pk:(lang==='ar'?('اركب أسانسير '+WK_PARK.n+' لفوق للدور الأول')
+                                     :('Take Elevator '+WK_PARK.n+' up to Floor 1')),
+                     m:0, steps:1, bearing:(t0&&t0.bearing)||0, st:(t0&&t0.st)||0});
+}
+function wkParkSuffix(){
+  if(!WK_PARK) return '';
+  var ar=(lang==='ar'), n=WK_PARK.n, pk=WK_PARK.park;
+  return ar ? (' من '+pk+': اركب أسانسير '+n+' لفوق للدور الأول.')
+            : (' From '+pk+': take Elevator '+n+' up to Floor 1.');
+}
+function wkParkNote(){
+  if(!WK_PARK) return;
+  var ar=(lang==='ar');
+  wkNote(ar ? ('من '+WK_PARK.park+': اركب أسانسير '+WK_PARK.n+' لفوق للدور الأول، وبعدها المسار يكمّل مشي.')
+            : ('From '+WK_PARK.park+': take Elevator '+WK_PARK.n+' up to Floor 1, then the route walks from there.'));
+}
+var WK_PARK=null;
 function wkStart(){
   if(!(wkFrom&&wkTo)) return;
   try{ wkAutoSteps(true) }catch(e){}
@@ -4698,6 +4726,15 @@ function wkStart(){
   wkRouteStart=Date.now(); wkOriCnt=0; wkOriAbsCnt=0; wkHist=[]; wkOriRelCnt=0; wkRHist=[]; wkCStatUpdate();
   WKX=null;
   var xf=wkFloorOfPlace(wkFrom)||(wkFrom&&wkFrom.loc?wkLocFloor:null), xt=wkFloorOfPlace(wkTo);
+  /* Starting inside the parking: the parking levels carry no walking map, but the start is the
+     lift itself, and a lift shaft sits at the same plan position on every floor, so the route
+     begins at that lift on floor 1 and walks from there. */
+  WK_PARK=null;
+  if(wkFrom && wkFrom.via && wkFrom.land && /^Elevator\s*\d+/i.test(String(wkFrom.land))){
+    WK_PARK={park:String(wkFrom.via), n:parseInt(String(wkFrom.land).match(/(\d+)/)[1],10)};
+    wkFrom={name:wkFrom.name, p:wkFrom.p, land:wkFrom.land, floor:'1'};
+    xf='1';
+  }
   if(xf && xt && String(xf)!==String(xt)){
     if(hasNav(String(xf)) && hasNav(String(xt))){
       if(wkStartCross(xf,xt)) return;
@@ -4718,6 +4755,7 @@ function wkStart(){
   if(!r){ wkNote(lang==='ar'?'مش لاقي مسار بين النقطتين':'No route found'); wkBlockedModal(true); return }
   WKR=r; wkReal=r.pts[0].slice(); wkReplanAt=0; wkReplanN=0; wkReplanOff=0; wkDevSteps=0; wkReplanHide();
   try{ evSend('walk') }catch(e){}
+  wkParkStep(); wkParkNote();
   $('#wkSetup').hidden=true; $('#wkRun').hidden=false;
   document.body.classList.add('walkRun');
   $('#walk').classList.remove('expanded');
