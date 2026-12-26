@@ -725,7 +725,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.38';
+var APP_V='v1.39';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -1112,8 +1112,23 @@ function namesDraw() {
   if (!st) return;
   var SIZES = [22, 18, 15, 13, 11.5, 10, 8.5];
   var made = 0;
-  for (var si = 0; si < STORES.length; si++) {
-    var store = STORES[si], nm = dsp(store.n);
+  /* plan units the mall's own directory names but our shop list does not carry, so they were
+     drawn with no name. Official names, taken from the mall's Arabic and English directories. */
+  var NAME_EXTRA={'KE1_store_13':{ar:'عيادة سيتي ستارز',en:'Stars Clinic'},
+                  'K1_store_312R':{ar:'البنك الاهلى المصرى',en:'National Bank of Egypt'},
+                  'K1_store_kiosk320':{ar:'اوكتي ڤولت',en:'Octi Vault'},
+                  'K2_store_kiosk101':{ar:'اوكتي ڤولت',en:'Octi Vault'}};
+  var drawList = STORES.slice();
+  Object.keys(NAME_EXTRA).forEach(function(id){
+    var m=/^K(E?\d+(?:\.\d+)?)_/.exec(id); if(!m) return;
+    var fl=m[1];
+    if(/^E\d+$/.test(fl)) fl='-'+fl.slice(1);
+    else if(fl==='0.5') fl='M';
+    var nm2=NAME_EXTRA[id][(lang==='ar')?'ar':'en'];
+    if(nm2) drawList.push({n:nm2, u:[{i:id, f:fl}]});
+  });
+  for (var si = 0; si < drawList.length; si++) {
+    var store = drawList[si], nm = dsp(store.n);
     if (!nm || nm.length < 2) continue;
     var units = store.u || [];
     for (var ui = 0; ui < units.length; ui++) {
