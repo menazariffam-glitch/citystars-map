@@ -292,6 +292,9 @@ header,header *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:
 .hd-arrow span{font-size:calc(9px * var(--wfs,1));font-weight:800;color:var(--navy);white-space:normal;
   overflow:hidden;max-width:100%;text-align:center;line-height:1.12;max-height:22px;word-break:break-word}
 .wk-src{font-size:calc(10px * var(--wfs,1));font-weight:700;color:var(--muted);text-align:center;margin:2px 0 0}
+.wk-live{font-size:calc(14px * var(--wfs,1));font-weight:800;color:#0e78a8;text-align:center;margin:7px 0 0;line-height:1.35}
+.wk-live b{font-size:calc(17px * var(--wfs,1))}
+.wk-live small{font-size:calc(10px * var(--wfs,1));font-weight:700;color:var(--muted);margin-inline-start:5px}
 .wk-bar{flex:1;height:5px;border-radius:4px;background:#e8eff5;overflow:hidden}
 .wk-bar i{display:block;height:100%;width:0;background:var(--blue);transition:width .2s}
 .wk-warn{margin-top:9px;background:#fdf3e2;color:#8a5a12;border-radius:12px;padding:9px 11px;
@@ -664,6 +667,7 @@ body.walkRun #offerTags{display:none}
       </div>
     </div>
     <div class="wk-prog"><div class="wk-bar"><i id="wkBar"></i></div><span id="wkCnt">0/0</span></div>
+    <div class="wk-live" id="wkLive" hidden><span id="wkLiveTxt">—</span></div>
     <div class="wk-pace" id="wkPace">
       <button id="wkSlower" aria-label="slower">&#8722;</button>
       <span id="wkPaceLbl">&#8203;</span>
@@ -725,7 +729,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.45';
+var APP_V='v1.46';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -4162,8 +4166,16 @@ function wkGeoInit(){
     }).catch(function(){});
   }catch(e){}
 }
+var wkShakyAt=0;
 function wkOnMotion(e){
   if(!WKR) return;
+  /* the gyroscope tells a walk from a shake: a hand shaking the phone spins it fast, a walk
+     rolls it slowly. Anything above that is noise, and it also clears the rhythm. */
+  var rr=e.rotationRate;
+  if(rr && (rr.alpha!==null||rr.beta!==null||rr.gamma!==null)){
+    var rm=Math.sqrt((rr.alpha||0)*(rr.alpha||0)+(rr.beta||0)*(rr.beta||0)+(rr.gamma||0)*(rr.gamma||0));
+    if(rm>260){ wkShakyAt=Date.now(); wkCand=[]; wkStepUp=false; return }
+  }
   var lin=e.acceleration, g=e.accelerationIncludingGravity, v=null;
   if(lin && (lin.x!==null || lin.y!==null || lin.z!==null)){
     v=Math.sqrt((lin.x||0)*(lin.x||0)+(lin.y||0)*(lin.y||0)+(lin.z||0)*(lin.z||0));
@@ -4177,6 +4189,7 @@ function wkOnMotion(e){
   var now=Date.now();
   var HI=3.2, LO=1.3, MINMS=300, QUIET=140;
   if(v>HI){
+    if(now-wkShakyAt<900){ wkStepUp=false; return }      /* still shaking, not walking */
     if(!wkStepUp && (now-wkQuietSince)>=QUIET && now-wkLastStep>=MINMS) wkStepUp=true;
     wkQuietSince=0;
   } else if(v<LO){
@@ -4291,6 +4304,18 @@ function wkMotionStop(){
   wkMotionOn=false; wkStepUp=false; wkStepTimes=[]; wkCand=[]; wkWalking=false; wkWalkPeak=0;
   try{ window.removeEventListener('devicemotion',wkOnMotion) }catch(e){}
 }
+/* opens the best step source the platform has, without asking for a permission (that needs a tap) */
+function wkStepsWarm(){
+  if(!WK.auto) return;
+  try{ if(wkBridgeStart()){ wkSrcRefresh(); return } }catch(e){}
+  try{ if(wkStepSensorStart()){ wkSrcRefresh(); return } }catch(e){}
+  wkStepPath='accel';
+  if(!wkMotionOn){
+    wkMotionOn=true;
+    try{ window.addEventListener('devicemotion',wkOnMotion) }catch(e){}
+  }
+  wkSrcRefresh();
+}
 function wkAutoSteps(on){
   if(on){
     WK.auto=true; wkSave();
@@ -4386,6 +4411,7 @@ function wkRender(){
   $('#wkBar').style.width=(p*100).toFixed(0)+'%';
   try{ wkPaceLabel() }catch(e){}
   var cnt=$('#wkCnt'); if(cnt) cnt.textContent=WKR.count+'/'+s.steps;
+  try{ wkLiveUpdate() }catch(e){}
   var list=$('#wkList'); list.innerHTML='';
   WKR.steps.forEach(function(st,i){
     var li=document.createElement('li');
@@ -4432,9 +4458,25 @@ function wkTrimBy(d){
     ? ('ظبطت سرعتك: خطوتك بقت '+wkR1(wkStride())+' م — لو لسه بيسابقك دوس −، ولو متأخر عنك دوس +')
     : ('Pace set: your step is now '+wkR1(wkStride())+' m — tap - if the dot still runs ahead, + if it lags'));
 }
+/* how many steps he has actually taken on this walk, and what that comes to in metres */
+var wkWalkSteps=0;
+function wkLiveUpdate(){
+  var el=document.getElementById('wkLiveTxt'), box=document.getElementById('wkLive');
+  if(!el||!box) return;
+  if(!WKR){ box.hidden=true; return }
+  var ar=(lang==='ar'), n=wkWalkSteps, m=Math.round(n*wkStride());
+  var tag='';
+  if(wkStepPath==='hw') tag=ar?'· عداد الموبايل':'· phone counter';
+  else if(wkStepPath==='sensor') tag=ar?'· عدّاد الخطوات':'· step counter';
+  else if(wkStepPath==='accel') tag=ar?'· حساس الحركة':'· motion sensor';
+  el.innerHTML=(ar?('خطوات <b>'+n+'</b> · <b>'+m+'</b> م '):('<b>'+n+'</b> steps · <b>'+m+'</b> m '))+
+               (tag?('<small>'+tag+'</small>'):'');
+  box.hidden=false;
+}
 function wkCount(n){
   if(!WKR) return;
   try{ wkTrack(n) }catch(e){}
+  if(n>0) wkWalkSteps+=n;
   WKR.count=Math.max(0,WKR.count+n);
   var s=WKR.steps[WKR.i];
   if(n>0 && WKR.count>=s.steps && WKR.i<WKR.steps.length-1){
@@ -4723,6 +4765,7 @@ var WK_PARK=null;
 function wkStart(){
   if(!(wkFrom&&wkTo)) return;
   try{ wkAutoSteps(true) }catch(e){}
+  wkWalkSteps=0;
   try{ wkWrongWatch(true) }catch(e){}
   wkRouteStart=Date.now(); wkOriCnt=0; wkOriAbsCnt=0; wkHist=[]; wkOriRelCnt=0; wkRHist=[]; wkCStatUpdate();
   WKX=null;
@@ -7189,15 +7232,23 @@ function wkSettings(){
   s2.textContent=st('src')+wkStepPathLabel();
   sp.appendChild(s2);
   var s2n=document.createElement('div'); s2n.className='wk-hint'; s2n.style.margin='2px 0 0'; s2n.id='setSrcNote';
-  s2n.textContent=(ar?'كروم مش بيدّي عدّاد الخطوات — محتاج أبلكيشن':'Chrome doesn\'t expose the step counter — needs an app');
+  s2n.textContent=(ar?'في المتصفح بنعدّ من حساس الحركة (قراءة حقيقية من الموبايل) — عدّاد الموبايل نفسه بيشتغل جوه الأبلكيشن':'In the browser the count comes from the motion sensor (a real reading) — the phone\'s own counter is used inside the app');
   s2n.hidden=true;
   sp.appendChild(s2n);
   try{ wkSrcRefresh() }catch(e){}
   var s3=document.createElement('div'); s3.className='wk-hint'; s3.style.margin='4px 0 0'; s3.id='setRaw';
   sp.appendChild(s3);
   function updRaw(){
-    var n=(typeof WKR!=='undefined'&&WKR&&typeof WKR.count==='number')?WKR.count:0;
-    s3.textContent=st('raw')+n;
+    /* the phone's own counter when there is one, otherwise say plainly there isn't */
+    var real=null;
+    try{ if(wkStepSensor && isFinite(Number(wkStepSensor.steps))) real=Number(wkStepSensor.steps) }catch(e){}
+    if(real===null && wkBridgeOn) real=wkBridgeLast;
+    if(real===null){
+      s3.textContent=st('raw')+(ar?'مش متاح على المتصفح ده':'not available in this browser')+
+                     (wkStepPath==='accel'?(ar?' — العدد تقديري':' — the count is an estimate'):'');
+    } else {
+      s3.textContent=st('raw')+real+(ar?' — من الموبايل':' — from the phone');
+    }
   }
   updRaw(); b.appendChild(sp);
 
@@ -7341,6 +7392,9 @@ function boot(){
     if(hit!==null){ var ui=0; STORES[hit].u.forEach(function(x,k){ if(x.f&&ui===0) ui=k }); select(hit,ui) }
   }
   navBoot();
+  /* auto counting was left on: open the step source straight away, so the setting and the
+     source never disagree (it used to say "on" with the source "off" until a walk started) */
+  setTimeout(function(){ try{ wkStepsWarm() }catch(e){} },1400);
   setTimeout(function(){ $('#hint').classList.add('off') },5200);
   if('serviceWorker' in navigator && location.protocol==='https:'){
     navigator.serviceWorker.register('sw.js').catch(function(){});
