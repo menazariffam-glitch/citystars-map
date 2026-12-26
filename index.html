@@ -729,7 +729,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.47';
+var APP_V='v1.48';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -1396,7 +1396,14 @@ var ESC_EXTRA={'1':[{x:1748.8,y:881.6,ang:0,len:53.7,wid:48.6,runs:4,midInset:0.
                      {x:1871,y:1168,ang:Math.PI/2,len:40,wid:18,runs:2}]}; /* Joly Optics: size not measurable, cut off in his shot */
 function escDraw(k){
   k=String(k);
-  var g=svg.querySelector('#esc_'+k);
+  var g=null;
+  try{ g=svg.querySelector('#esc_'+k) }catch(e){ g=null }
+  if(!g && ESC_ART[k] && ESC_ART[k].length){
+    /* this floor's plan carries no escalator layer, but the artwork has banks on it: make one */
+    g=document.createElementNS('http://www.w3.org/2000/svg','g');
+    g.setAttribute('id','esc_'+k);
+    svg.appendChild(g);
+  }
   if(!g) return;
   var geo=ESCGEO[k], i;
   if(!geo){
@@ -1424,16 +1431,62 @@ function escDraw(k){
   while(g.firstChild) g.removeChild(g.firstChild);
   /* the artwork's own banks: position, size, runs and direction all come from it */
   var artK=ESC_ART[k];
+  var shopRects=[];
+  if(artK && artK.length){
+    try{
+      STORES.forEach(function(st,si3){
+        var sh3=null; try{ sh3=wkShapeOf(si3,String(k)) }catch(e){}
+        if(sh3&&sh3.rect) shopRects.push([sh3.rect[0],sh3.rect[1],sh3.rect[0]+sh3.rect[2],sh3.rect[1]+sh3.rect[3]]);
+      });
+    }catch(e){}
+    try{
+      Object.keys(SVC||{}).forEach(function(id3){
+        var sv3=SVC[id3];
+        if(sv3&&sv3.x!=null) shopRects.push([sv3.x-6,sv3.y-6,sv3.x+6,sv3.y+6]);
+      });
+    }catch(e){}
+  }
   if(artK && artK.length){
     var donorK=null;
     for(var zk=0;zk<geo.length;zk++){ if(geo[zk].icon&&geo[zk].icon.els&&geo[zk].icon.els.length){ donorK=geo[zk].icon; break } }
     var placedIcons=[];
     artK.forEach(function(eA){
       var qA={cx:eA.x, cy:eA.y, ang:eA.ang, len:eA.len, wid:eA.wid, runs:eA.runs, midInset:eA.midInset||0};
+      /* if the artwork's own footprint sits on a shop or kiosk, shrink the plate about its
+         centre: the place and the direction are the drawing's, only the size gives way */
+      function bankBox(q,len,wid){
+        if(q.ang) return [q.cx-wid/2,q.cy-len/2,q.cx+wid/2,q.cy+len/2];
+        return [q.cx-len/2,q.cy-wid/2,q.cx+len/2,q.cy+wid/2];
+      }
+      function hitsShop(b){
+        /* the bank itself only gives way when it really sits on a shop: sample the footprint
+           on the drawn map, so a shop's bounding box over a corridor does not count */
+        var uxb=Math.cos(qA.ang), uyb=Math.sin(qA.ang), vxb=-uyb, vyb=uxb;
+        var w2=b[2]-b[0], h2=b[3]-b[1];
+        var ln=(qA.ang?h2:w2), wd=(qA.ang?w2:h2);
+        var n=0, tot=0;
+        for(var a=-1;a<=1;a++){
+          for(var bq=-1;bq<=1;bq++){
+            var px=qA.cx+uxb*a*ln*0.33+vxb*bq*wd*0.33;
+            var py=qA.cy+uyb*a*ln*0.33+vyb*bq*wd*0.33;
+            tot++;
+            var hit=false;
+            try{ hit=hitPt(px,py) }catch(e){ hit=false }
+            if(hit) n++;
+          }
+        }
+        return n>=Math.ceil(tot*0.5);
+      }
+      var scB=1;
+      for(var sb=0; sb<6; sb++){
+        if(!hitsShop(bankBox(qA, qA.len*scB, qA.wid*scB))) break;
+        scB*=0.9;
+      }
+      if(scB<0.999){ qA.len=Math.round(qA.len*scB*10)/10; qA.wid=Math.round(qA.wid*scB*10)/10 }
       g.appendChild(escPlate(qA));
       if(!donorK) return;
-      /* keep the plan's own pictogram where it sits beside this bank, otherwise put one at the end */
-      var near=null, nd=1e9;
+      /* the pictogram stands clear of the bank, on the open (corridor) side, touching at most */
+      var near=null, nd=1e9, nside=1;
       for(var zi=0;zi<geo.length;zi++){
         var gi=geo[zi];
         if(!gi.icon||!gi.icon.els||!gi.icon.els.length) continue;
@@ -1443,21 +1496,90 @@ function escDraw(k){
       }
       var bbA=donorK.bb, dcx=bbA[0]+bbA[2]/2, dcy=bbA[1]+bbA[3]/2;
       var uxA=Math.cos(qA.ang), uyA=Math.sin(qA.ang);
-      var txA, tyA;
+      /* how far the pictogram reaches along the bank's own axis */
+      var reachA=Math.abs(bbA[2]*uxA)/2+Math.abs(bbA[3]*uyA)/2;
       if(near && nd<70){
         var nb=near.bb, ncx=nb[0]+nb[2]/2, ncy=nb[1]+nb[3]/2;
-        txA=ncx; tyA=ncy;
-      } else {
-        var prA=Math.abs(bbA[2]*uxA)+Math.abs(bbA[3]*uyA);
-        txA=qA.cx+uxA*(qA.len/2+prA/2-3);
-        tyA=qA.cy+uyA*(qA.len/2+prA/2-3);
+        nside=((ncx-eA.x)*uxA+(ncy-eA.y)*uyA)>=0?1:-1;
       }
+      /* the pictogram goes into the corridor: clear of the bank, and clear of every shop,
+         kiosk and label. Try the plan's own side first, then the other side, then the corners,
+         at two distances, then the same again with a smaller pictogram. */
+      var useIc = (near && nd<70) ? near : donorK;
+      var ub=useIc.bb, uhw=ub[2]/2, uhh=ub[3]/2;
+      var vxA=-uyA, vyA=uxA;
+      var reachA=Math.abs(ub[2]*uxA)/2+Math.abs(ub[3]*uyA)/2;
+      var gapA=4.5;
+      var offA=qA.len/2+reachA+gapA;
+      var perpOff=qA.wid/2+reachA+gapA;
+      var bx=[qA.cx-qA.len/2,qA.cy-qA.wid/2,qA.cx+qA.len/2,qA.cy+qA.wid/2];
+      if(qA.ang){ bx=[qA.cx-qA.wid/2,qA.cy-qA.len/2,qA.cx+qA.wid/2,qA.cy+qA.len/2] }
+      function overlapCount(bb){
+        var n=0;
+        var bx2=[bx[0]-2,bx[1]-2,bx[2]+2,bx[3]+2];
+        if(!(bb[2]<=bx2[0]||bx2[2]<=bb[0]||bb[3]<=bx2[1]||bx2[3]<=bb[1])) n++;
+        for(var si4=0;si4<shopRects.length;si4++){
+          var r4=shopRects[si4];
+          if(!(bb[2]<=r4[0]||r4[2]<=bb[0]||bb[3]<=r4[1]||r4[3]<=bb[1])) n++;
+        }
+        return n;
+      }
+      var dirs=[[nside,0],[-nside,0],[nside,1],[-nside,1],[nside,-1],[-nside,-1],[nside,2],[-nside,2],[nside,-2],[-nside,-2]];
+      var scales=[1,0.8,0.65,0.5,0.42];
+      var bestPt=null, bestN=1e9, bestS=1;
+      var extra=[0,14,30,50,80,120];
+      for(var scI=0; scI<scales.length && bestN>0; scI++){
+        var sc=scales[scI];
+        for(var ei=0; ei<extra.length && bestN>0; ei++){
+        for(var di=0; di<dirs.length; di++){
+          var sA=dirs[di][0], pA=dirs[di][1];
+          var distA=offA+extra[ei]+(sc<1?6:0);
+          var px=qA.cx+uxA*sA*distA+vxA*pA*perpOff;
+          var py=qA.cy+uyA*sA*distA+vyA*pA*perpOff;
+          var bbS=[px-uhw*sc,py-uhh*sc,px+uhw*sc,py+uhh*sc];
+          var nOv=overlapCount(bbS);
+          if(nOv<bestN){ bestN=nOv; bestPt=[px,py]; bestS=sc }
+          if(nOv===0) break;
+        }
+        }
+      }
+      var txA=bestPt?bestPt[0]:qA.cx+uxA*nside*offA;
+      var tyA=bestPt?bestPt[1]:qA.cy+uyA*nside*offA;
+      var scA=bestS;
+      var dcx2=ub[0]+ub[2]/2, dcy2=ub[1]+ub[3]/2;
+      var trA='translate('+(txA-dcx2).toFixed(1)+','+(tyA-dcy2).toFixed(1)+')'+(scA!==1?(' scale('+scA+')'):'');
       var igA=document.createElementNS('http://www.w3.org/2000/svg','g');
       igA.setAttribute('data-esc','icon');
-      igA.setAttribute('transform','translate('+(txA-dcx).toFixed(1)+','+(tyA-dcy).toFixed(1)+')');
-      (near?near.els:donorK.els).forEach(function(eB){ igA.appendChild(eB.cloneNode(true)) });
+      igA.setAttribute('transform',trA);
+      useIc.els.forEach(function(eB){ igA.appendChild(eB.cloneNode(true)) });
       g.appendChild(igA);
     });
+    /* the plan draws its own pictogram for each escalator as well: hide every one that is not
+       ours, so each bank shows exactly one */
+    try{
+      var allG=[].slice.call(svg.querySelectorAll('g'));
+      allG.forEach(function(gg){
+        if(g.contains(gg)) return;
+        var ch2=gg.children;
+        if(!ch2||ch2.length!==2) return;
+        var isIcon=true;
+        for(var ci2=0;ci2<2;ci2++){
+          var tag=ch2[ci2].tagName.toLowerCase();
+          if(tag!=='path'&&tag!=='rect'&&tag!=='polygon'){ isIcon=false; break }
+        }
+        if(!isIcon) return;
+        var b2=null; try{ b2=gg.getBBox() }catch(e){ return }
+        if(!b2||!b2.width||b2.width>70||b2.height>70) return;
+        var cx2=b2.x+b2.width/2, cy2=b2.y+b2.height/2;
+        for(var ai=0;ai<artK.length;ai++){
+          var eA2=artK[ai];
+          if(Math.hypot(cx2-eA2.x, cy2-eA2.y) < 45){
+            try{ gg.style.display='none' }catch(e){}
+            break;
+          }
+        }
+      });
+    }catch(e){}
     return;
   }
   /* what actually sits under the drawing: a shop shape, or open floor */
