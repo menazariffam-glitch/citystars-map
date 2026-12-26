@@ -725,7 +725,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.34';
+var APP_V='v1.35';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -1062,6 +1062,7 @@ function nameObstacles() {
   }
   sweep(svg.querySelector('#services'));
   sweep(svg.querySelector('#esc_' + floor));
+  sweep(svg.querySelector('#liftMarks'));
   var marks = svg.querySelectorAll('.placemark');
   for (var m = 0; m < marks.length; m++) take(marks[m]);
   ['#offerTags', '#svcTags'].forEach(function (sel) {
@@ -1184,10 +1185,11 @@ function namesRefresh(){
    a grey plate with two runs of white steps, laid along each escalator's own run
    instead of the old red pictogram */
 var ESCGEO={};
-function escPts(el){
+function escPts(el, skip){
   var out=[];
   var ps=[].slice.call(el.querySelectorAll('path,polygon,polyline,rect,line,circle'));
   ps.forEach(function(p){
+    if(skip && skip.indexOf(p)>-1) return;
     if(p.getTotalLength){
       var L=0; try{ L=p.getTotalLength() }catch(e){}
       if(L>0){
@@ -1201,8 +1203,8 @@ function escPts(el){
   });
   return out;
 }
-function escGeomFor(el){
-  var pts=escPts(el);
+function escGeomFor(el, skip){
+  var pts=escPts(el, skip);
   if(pts.length<4) return null;
   var mx=0,my=0,i; for(i=0;i<pts.length;i++){ mx+=pts[i][0]; my+=pts[i][1] }
   mx/=pts.length; my/=pts.length;
@@ -1219,55 +1221,211 @@ function escGeomFor(el){
   var mid=(a0+a1)/2;
   return {cx:mx+ux*mid, cy:my+uy*mid, ang:ang, len:a1-a0, wid:b1-b0};
 }
+/* the red pictogram on the plan: the red square plus the white figure inside it */
+function escIcon(el){
+  var ps=[].slice.call(el.querySelectorAll('path')), red=null, i;
+  for(i=0;i<ps.length;i++){
+    var f=(ps[i].getAttribute('fill')||'').toLowerCase();
+    if(f==='#b62528'||f==='#b72025'||f==='#e8453c'||f==='#b62025'||f==='#b62327'||f==='#b62728'||f==='#b72327'){ red=ps[i]; break }
+  }
+  if(!red) return null;
+  var rb=null; try{ rb=red.getBBox() }catch(e){}
+  if(!rb||!rb.width) return {defer:true};
+  var keep=[red];
+  ps.forEach(function(p){
+    if(p===red) return;
+    var b=null; try{ b=p.getBBox() }catch(e){}
+    if(!b||!b.width) return;
+    if(b.x>=rb.x-3&&b.y>=rb.y-3&&b.x+b.width<=rb.x+rb.width+3&&b.y+b.height<=rb.y+rb.height+3) keep.push(p);
+  });
+  return {els:keep, bb:[rb.x,rb.y,rb.width,rb.height]};
+}
 function escPlate(q){
   var NS='http://www.w3.org/2000/svg';
   var g=document.createElementNS(NS,'g');
   g.setAttribute('transform','translate('+q.cx.toFixed(1)+','+q.cy.toFixed(1)+') rotate('+(q.ang*180/Math.PI).toFixed(1)+')');
-  var L=q.len, W=q.wid, st=Math.max(2.6,Math.min(4.4,W*0.11));
+  var L=q.len, W=q.wid, st=Math.max(1.8,Math.min(3.2,W*0.16));
   var plate=document.createElementNS(NS,'rect');
   plate.setAttribute('x',(-L/2).toFixed(1)); plate.setAttribute('y',(-W/2).toFixed(1));
   plate.setAttribute('width',L.toFixed(1)); plate.setAttribute('height',W.toFixed(1));
-  plate.setAttribute('rx','2.5');
+  plate.setAttribute('rx','1.6');
   plate.setAttribute('fill','#b3b8bd'); plate.setAttribute('stroke','#626a70'); plate.setAttribute('stroke-width',st.toFixed(1));
   g.appendChild(plate);
-  var inX=L*0.055, inY=W*0.14, div=Math.max(2.2,W*0.10);
+  var inX=Math.max(2,L*0.05), inY=Math.max(1.6,W*0.12), div=Math.max(1.6,W*0.10);
   var colW=(W-2*inY-div)/2, runL=L-2*inX;
-  var n=Math.max(7,Math.min(20,Math.round(runL/(colW*0.62))));
-  var cell=runL/n, stepT=cell*0.62;
-  for(var c=0;c<2;c++){
-    var y0=-W/2+inY+c*(colW+div);
-    for(var i=0;i<n;i++){
-      var x0=-L/2+inX+cell*i+(cell-stepT)/2;
-      var bar=document.createElementNS(NS,'rect');
-      bar.setAttribute('x',x0.toFixed(1)); bar.setAttribute('y',y0.toFixed(1));
-      bar.setAttribute('width',stepT.toFixed(1)); bar.setAttribute('height',colW.toFixed(1));
-      bar.setAttribute('rx',Math.min(1.2,stepT*0.22).toFixed(1));
-      bar.setAttribute('fill','#ffffff');
-      g.appendChild(bar);
+  if(colW>1.6 && runL>6){
+    var n=Math.max(4,Math.min(16,Math.round(runL/(colW*0.85))));
+    var cell=runL/n, stepT=cell*0.60;
+    for(var c=0;c<2;c++){
+      var y0=-W/2+inY+c*(colW+div);
+      for(var i=0;i<n;i++){
+        var x0=-L/2+inX+cell*i+(cell-stepT)/2;
+        var bar=document.createElementNS(NS,'rect');
+        bar.setAttribute('x',x0.toFixed(1)); bar.setAttribute('y',y0.toFixed(1));
+        bar.setAttribute('width',stepT.toFixed(1)); bar.setAttribute('height',colW.toFixed(1));
+        bar.setAttribute('rx',Math.min(1,stepT*0.22).toFixed(1));
+        bar.setAttribute('fill','#ffffff');
+        g.appendChild(bar);
+      }
     }
   }
   return g;
+}
+/* lifts: the same treatment as the escalators — a small drawn plate with a clear red
+   pictogram on it, at the lift's own point on the plan, never over a shop */
+function liftPoints(){
+  var out=[];
+  try{
+    (NAVD_F1.land||[]).forEach(function(l){
+      if(!/^Elevator/i.test(String(l.k))) return;
+      out.push({k:l.k, ar:l.ar, p:l.p});
+    });
+  }catch(e){}
+  return out;
+}
+function liftGlyph(cx,cy,size){
+  var NS='http://www.w3.org/2000/svg';
+  var g=document.createElementNS(NS,'g');
+  var w=size*0.86, h=size;
+  var box=document.createElementNS(NS,'rect');
+  box.setAttribute('x',(cx-w/2).toFixed(1)); box.setAttribute('y',(cy-h/2).toFixed(1));
+  box.setAttribute('width',w.toFixed(1)); box.setAttribute('height',h.toFixed(1));
+  box.setAttribute('rx',(w*0.24).toFixed(1));
+  box.setAttribute('fill','#b62528'); box.setAttribute('stroke','#ffffff'); box.setAttribute('stroke-width','1.6');
+  g.appendChild(box);
+  var aw=w*0.30, ah=h*0.17;
+  [[-1,cy-h*0.23],[1,cy+h*0.23]].forEach(function(dir){
+    var d=dir[0], yy=dir[1];
+    var tri=document.createElementNS(NS,'path');
+    tri.setAttribute('d','M'+(cx-aw/2).toFixed(1)+','+(yy-d*ah*0.5).toFixed(1)+
+                          ' L'+(cx+aw/2).toFixed(1)+','+(yy-d*ah*0.5).toFixed(1)+
+                          ' L'+cx.toFixed(1)+','+(yy+d*ah*0.5).toFixed(1)+' Z');
+    tri.setAttribute('fill','#ffffff');
+    g.appendChild(tri);
+  });
+  return g;
+}
+function liftDraw(k){
+  k=String(k);
+  var old=svg.querySelector('#liftMarks');
+  if(old) old.parentNode.removeChild(old);
+  var pts=liftPoints();
+  if(!pts.length) return;
+  var NS='http://www.w3.org/2000/svg';
+  var layer=document.createElementNS(NS,'g');
+  layer.setAttribute('id','liftMarks');
+  layer.setAttribute('pointer-events','none');
+  svg.appendChild(layer);
+  var vb0=null; try{ vb0=svg.viewBox.baseVal }catch(e){}
+  var mtx=null; try{ mtx=svg.getScreenCTM() }catch(e){}
+  function scr(x,y){ if(!mtx) return null; var p=svg.createSVGPoint(); p.x=x; p.y=y; return p.matrixTransform(mtx) }
+  function hitPt(x,y){ var r=scr(x,y); if(!r) return false;
+    var e=document.elementFromPoint(r.x,r.y); return !!(e&&e.closest&&e.closest('#stores')) }
+  /* a marker is clear when its own footprint is over open floor, not a shop shape */
+  function onShop(cx,cy,rad){
+    var n=0;
+    if(hitPt(cx,cy)) n++;
+    if(hitPt(cx-rad,cy)) n++; if(hitPt(cx+rad,cy)) n++;
+    if(hitPt(cx,cy-rad)) n++; if(hitPt(cx,cy+rad)) n++;
+    return n;
+  }
+  pts.forEach(function(l){
+    if(vb0 && (l.p[0]<vb0.x||l.p[0]>vb0.x+vb0.width||l.p[1]<vb0.y||l.p[1]>vb0.y+vb0.height)) return;
+    var size=26, tries=0;
+    while(true){
+      var g=document.createElementNS(NS,'g');
+      var plate=document.createElementNS(NS,'rect');
+      var pw=size*1.16, ph=size*1.06;
+      plate.setAttribute('x',(l.p[0]-pw/2).toFixed(1)); plate.setAttribute('y',(l.p[1]-ph/2).toFixed(1));
+      plate.setAttribute('width',pw.toFixed(1)); plate.setAttribute('height',ph.toFixed(1));
+      plate.setAttribute('rx','2.2');
+      plate.setAttribute('fill','#eef0f2'); plate.setAttribute('stroke','#626a70'); plate.setAttribute('stroke-width','2.6');
+      g.appendChild(plate);
+      g.appendChild(liftGlyph(l.p[0],l.p[1],size*0.78));
+      layer.appendChild(g);
+      if(tries>=4 || onShop(l.p[0],l.p[1],size*0.5)===0) break;
+      layer.removeChild(g);
+      size=Math.max(15,size*0.86); tries++;
+    }
+  });
 }
 function escDraw(k){
   k=String(k);
   var g=svg.querySelector('#esc_'+k);
   if(!g) return;
-  var geo=ESCGEO[k];
+  var geo=ESCGEO[k], i;
   if(!geo){
-    geo=[];
+    geo=[]; var defer=false;
     var kids=[].slice.call(g.children);
-    for(var i=0;i<kids.length;i++){
-      var q=escGeomFor(kids[i]);
-      if(!q) continue;
-      if(q.len<q.wid*1.35){ q.ang=Math.PI/2; q.len=72; q.wid=34 }
-      q.len=Math.min(140,Math.max(72,q.len));
-      q.wid=Math.min(44,Math.max(32,q.wid*1.02));
+    for(i=0;i<kids.length;i++){
+      var ic=null; try{ ic=escIcon(kids[i]) }catch(e){}
+      if(ic&&ic.defer){ defer=true; break }
+      /* the run itself, drawn on the plan inside the corridor: the pictogram is not part of it */
+      var q=null; try{ q=escGeomFor(kids[i], ic?ic.els:null) }catch(e){}
+      if(!q||q.len<24){
+        /* nothing but the pictogram on this one: keep a small plate under it */
+        if(!ic) continue;
+        q={cx:ic.bb[0]+ic.bb[2]/2, cy:ic.bb[1]+ic.bb[3]/2, ang:Math.PI/2, len:30, wid:18};
+      } else {
+        q.len=Math.min(62,Math.max(28,q.len*0.94));
+        q.wid=Math.min(20,Math.max(9,q.wid*0.88));
+      }
+      q.icon=ic||null;
       geo.push(q);
     }
+    if(defer){ setTimeout(function(){ try{ escDraw(k) }catch(e){} },320); return }
     ESCGEO[k]=geo;
   }
   while(g.firstChild) g.removeChild(g.firstChild);
-  for(var j=0;j<geo.length;j++) g.appendChild(escPlate(geo[j]));
+  /* what actually sits under the drawing: a shop shape, or open floor */
+  var mtx=null; try{ mtx=svg.getScreenCTM() }catch(e){}
+  function scr(x,y){ if(!mtx) return null; var p=svg.createSVGPoint(); p.x=x; p.y=y; return p.matrixTransform(mtx) }
+  function hitPt(x,y){ var r=scr(x,y); if(!r) return false;
+    var e=document.elementFromPoint(r.x,r.y); return !!(e&&e.closest&&e.closest('#stores')) }
+  /* points along the plate's own centre line, so a rotated plate is judged on its real footprint */
+  function lineHits(cx,cy,ang,len){
+    var ux=Math.cos(ang), uy=Math.sin(ang), n=0, i, t;
+    for(i=-2;i<=2;i++){ t=len*0.42*i/2; if(hitPt(cx+ux*t,cy+uy*t)) n++ }
+    return n;
+  }
+  function boxHits(cx,cy,ang,w){
+    var ux=Math.cos(ang), uy=Math.sin(ang), n=0, i;
+    for(i=-1;i<=1;i++){ if(hitPt(cx+ux*w*0.4*i,cy+uy*w*0.4*i)) n++ }
+    return n;
+  }
+  for(var j=0;j<geo.length;j++){
+    var q=geo[j], el=null, tries=0;
+    while(true){
+      el=escPlate(q); g.appendChild(el);
+      if(tries>=4 || lineHits(q.cx,q.cy,q.ang,q.len)===0) break;
+      g.removeChild(el);
+      q.len=Math.max(26,q.len*0.86); q.wid=Math.max(11,q.wid*0.9);
+      tries++;
+    }
+    if(!q.icon) continue;
+    var bb=q.icon.bb, icx=bb[0]+bb[2]/2, icy=bb[1]+bb[3]/2;
+    var ux=Math.cos(q.ang), uy=Math.sin(q.ang);
+    var proj=Math.abs(bb[2]*ux)+Math.abs(bb[3]*uy);
+    var side=((icx-q.cx)*ux+(icy-q.cy)*uy)>=0?1:-1;
+    var placed=null;
+    for(var k2=0;k2<3;k2++){
+      var t=(k2===2)?null:((k2===0?side:-side)*(q.len/2+proj/2-Math.min(6,proj*0.25)));
+      var ig=document.createElementNS('http://www.w3.org/2000/svg','g');
+      if(t!==null){
+        var tx=q.cx+ux*t, ty=q.cy+uy*t;
+        ig.setAttribute('transform','translate('+(tx-icx).toFixed(1)+','+(ty-icy).toFixed(1)+')');
+      }
+      q.icon.els.forEach(function(e2){ ig.appendChild(e2.cloneNode(true)) });
+      g.appendChild(ig);
+      if(boxHits(t===null?icx:tx, t===null?icy:ty, q.ang, Math.max(proj,q.wid))===0){ placed=ig; break }
+      g.removeChild(ig);
+    }
+    if(!placed){
+      var ig0=document.createElementNS('http://www.w3.org/2000/svg','g');
+      q.icon.els.forEach(function(e3){ ig0.appendChild(e3.cloneNode(true)) });
+      g.appendChild(ig0);
+    }
+  }
 }
 
 function setFloor(k){
@@ -1287,9 +1445,10 @@ function setFloor(k){
   if(typeof navAttach==='function') navAttach();
   try{ placesDraw() }catch(e){}
   try{ applySel() }catch(e){}
+  try{ escDraw(k) }catch(e){}
+  try{ liftDraw(k) }catch(e){}
   try{ namesDraw() }catch(e){}
   try{ if(typeof wkTitleRefresh==='function') wkTitleRefresh() }catch(e){}
-  try{ escDraw(k) }catch(e){}
 }
 /* put the highlight back on the selected unit for whatever floor is now on screen */
 /* idempotent on purpose: re-running it must not blink the shape, so the unit that is already
