@@ -729,7 +729,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.46';
+var APP_V='v1.47';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -1386,6 +1386,10 @@ function liftDraw(k){
    mall app's screenshots, one entry per floor, in plan coordinates. Nothing else uses this. */
 /* lifts exactly as the mall's own floor plans draw them, one entry per floor */
 var LIFT_ART={"0": [[1200.3, 717.9], [1293.5, 1289.4]], "1": [[671.8, 485.9], [697.6, 888], [1767.6, 369.9], [1799.2, 823.9], [1831.2, 549.3], [1942.1, 1066.8]], "2": [[432.4, 520.8], [464.9, 916], [1606.7, 412.7], [1666.7, 849.9], [1683.5, 592.3]], "3": [[711.9, 519.9], [758.2, 874.5], [1812.1, 405.5], [1850, 824.5], [1861.6, 575.2]], "4": [[747.1, 382.6], [790.9, 715.3], [1833.2, 658.1], [1856.8, 406.2], [1970.7, 871.6]], "5": [[1403.7, 95.3], [1460.8, 294.3], [1460.8, 556.7]], "6": [[1463.5, 810.7], [1469.5, 490.5]], "7": [[1449.8, 757.1], [1459.2, 475.4], [1477.3, 245.6]], "8": [[1352.2, 222.8], [1425.5, 781], [1438.6, 461.9]]};
+/* every escalator bank, read off the mall's own plan artwork (citystars-heliopolis.com.eg maps):
+   the artwork draws each bank as its stepped shape with no id, so the shape itself gives the
+   position, the size, the number of runs and the direction. Same coordinate space as our plan. */
+var ESC_ART={"7":[{"x":1466.4,"y":587.4,"ang":Math.PI/2,"len":103.2,"wid":53,"runs":4},{"x":1502.4,"y":731.8,"ang":Math.PI/2,"len":54.4,"wid":44.6,"runs":4,"midInset":0.33}],"5":[{"x":1479.7,"y":390.7,"ang":Math.PI/2,"len":64.6,"wid":34.1,"runs":3}],"4":[{"x":1738.4,"y":873.0,"ang":Math.PI/2,"len":73,"wid":20.4,"runs":2},{"x":1738.1,"y":413.4,"ang":Math.PI/2,"len":72,"wid":20.4,"runs":2},{"x":1981.2,"y":961.0,"ang":0,"len":60.4,"wid":20.5,"runs":2},{"x":1981.3,"y":325.5,"ang":0,"len":60.4,"wid":20.7,"runs":2},{"x":865.7,"y":351.1,"ang":0,"len":48,"wid":47.8,"runs":4,"midInset":0.33},{"x":1854.7,"y":503.3,"ang":Math.PI/2,"len":46.4,"wid":20.6,"runs":2},{"x":866.8,"y":678.8,"ang":Math.PI/2,"len":43.1,"wid":43,"runs":4}],"3":[{"x":1747.4,"y":1056.7,"ang":Math.PI/2,"len":43.7,"wid":20.4,"runs":2},{"x":1985.7,"y":1120.2,"ang":0,"len":59.1,"wid":20.3,"runs":2},{"x":1985.4,"y":492.7,"ang":0,"len":60.3,"wid":20.6,"runs":2},{"x":1486.8,"y":868.7,"ang":0,"len":65.5,"wid":19.1,"runs":2},{"x":829.5,"y":493.9,"ang":0,"len":52.8,"wid":52.1,"runs":4,"midInset":0.33},{"x":1749.5,"y":557.8,"ang":Math.PI/2,"len":46.3,"wid":20.6,"runs":2},{"x":830.5,"y":836.3,"ang":0,"len":43.1,"wid":43.1,"runs":4}],"2":[{"x":1811.2,"y":1178.0,"ang":0,"len":64.7,"wid":22,"runs":2},{"x":1272.7,"y":904.8,"ang":0,"len":54.7,"wid":20.1,"runs":2},{"x":1814.1,"y":504.5,"ang":0,"len":64.6,"wid":22,"runs":2},{"x":1550.8,"y":1109.8,"ang":Math.PI/2,"len":45.5,"wid":21.1,"runs":2},{"x":1698.8,"y":997.2,"ang":0,"len":45.3,"wid":45.1,"runs":4,"midInset":0.33},{"x":1581.0,"y":907.6,"ang":0,"len":48.1,"wid":21,"runs":2},{"x":1553.1,"y":573.9,"ang":Math.PI/2,"len":45.5,"wid":21.2,"runs":2},{"x":552.6,"y":871.2,"ang":0,"len":49.7,"wid":49.5,"runs":4,"midInset":0.33},{"x":551.1,"y":499.8,"ang":0,"len":56.7,"wid":56.2,"runs":4,"midInset":0.33}],"1":[{"x":1938.5,"y":472.4,"ang":0,"len":60,"wid":21.3,"runs":2},{"x":1934.2,"y":1160.6,"ang":0,"len":59.9,"wid":21.3,"runs":2},{"x":1690.8,"y":1067.5,"ang":Math.PI/2,"len":45.9,"wid":21.3,"runs":2},{"x":710.8,"y":567.0,"ang":Math.PI/2,"len":60.3,"wid":21.3,"runs":2},{"x":778.4,"y":468.5,"ang":Math.PI/2,"len":56.4,"wid":54.8,"runs":4,"midInset":0.33},{"x":1400.3,"y":874.1,"ang":0,"len":60.1,"wid":21.3,"runs":2},{"x":777.7,"y":839.5,"ang":Math.PI/2,"len":56.3,"wid":54.9,"runs":4,"midInset":0.33},{"x":1772.0,"y":471.6,"ang":0,"len":114.2,"wid":41.5,"runs":4},{"x":1767.7,"y":1160.9,"ang":0,"len":114.2,"wid":41.4,"runs":4},{"x":1751.4,"y":882.1,"ang":0,"len":52.4,"wid":41.3,"runs":4},{"x":554.1,"y":512.5,"ang":0,"len":52.6,"wid":40.6,"runs":4}],"0.5":[{"x":1567.0,"y":960.4,"ang":0,"len":183.9,"wid":139.1,"runs":4}],"0":[{"x":1292.5,"y":816.2,"ang":Math.PI/2,"len":79.9,"wid":57.1,"runs":4},{"x":1036.8,"y":757.5,"ang":0,"len":74.1,"wid":57.7,"runs":4},{"x":1368.2,"y":693.1,"ang":Math.PI/2,"len":50.5,"wid":24.9,"runs":2}],"-5":[{"x":1320.2,"y":837.0,"ang":0,"len":71.1,"wid":30.5,"runs":3}]};
 var ESC_EXTRA={'1':[{x:1748.8,y:881.6,ang:0,len:53.7,wid:48.6,runs:4,midInset:0.33,side:-1}, /* Frumentum/Krispy Kreme: the bank sits behind, the pictogram faces the corridor */
                      {x:1690.8,y:1066.9,ang:Math.PI/2,len:42.8,wid:20,runs:2}, /* La Poire: at the block's right-hand end, as the drawing has it */
                      {x:1761.3,y:1160,ang:0,len:100.5,wid:49.7,runs:4},        /* PappaRoti: outside the shop, in the corridor, as the drawing has it */
@@ -1418,6 +1422,44 @@ function escDraw(k){
     ESCGEO[k]=geo;
   }
   while(g.firstChild) g.removeChild(g.firstChild);
+  /* the artwork's own banks: position, size, runs and direction all come from it */
+  var artK=ESC_ART[k];
+  if(artK && artK.length){
+    var donorK=null;
+    for(var zk=0;zk<geo.length;zk++){ if(geo[zk].icon&&geo[zk].icon.els&&geo[zk].icon.els.length){ donorK=geo[zk].icon; break } }
+    var placedIcons=[];
+    artK.forEach(function(eA){
+      var qA={cx:eA.x, cy:eA.y, ang:eA.ang, len:eA.len, wid:eA.wid, runs:eA.runs, midInset:eA.midInset||0};
+      g.appendChild(escPlate(qA));
+      if(!donorK) return;
+      /* keep the plan's own pictogram where it sits beside this bank, otherwise put one at the end */
+      var near=null, nd=1e9;
+      for(var zi=0;zi<geo.length;zi++){
+        var gi=geo[zi];
+        if(!gi.icon||!gi.icon.els||!gi.icon.els.length) continue;
+        var ib=gi.icon.bb, icx2=ib[0]+ib[2]/2, icy2=ib[1]+ib[3]/2;
+        var dd=Math.hypot(icx2-eA.x, icy2-eA.y);
+        if(dd<nd){ nd=dd; near=gi.icon }
+      }
+      var bbA=donorK.bb, dcx=bbA[0]+bbA[2]/2, dcy=bbA[1]+bbA[3]/2;
+      var uxA=Math.cos(qA.ang), uyA=Math.sin(qA.ang);
+      var txA, tyA;
+      if(near && nd<70){
+        var nb=near.bb, ncx=nb[0]+nb[2]/2, ncy=nb[1]+nb[3]/2;
+        txA=ncx; tyA=ncy;
+      } else {
+        var prA=Math.abs(bbA[2]*uxA)+Math.abs(bbA[3]*uyA);
+        txA=qA.cx+uxA*(qA.len/2+prA/2-3);
+        tyA=qA.cy+uyA*(qA.len/2+prA/2-3);
+      }
+      var igA=document.createElementNS('http://www.w3.org/2000/svg','g');
+      igA.setAttribute('data-esc','icon');
+      igA.setAttribute('transform','translate('+(txA-dcx).toFixed(1)+','+(tyA-dcy).toFixed(1)+')');
+      (near?near.els:donorK.els).forEach(function(eB){ igA.appendChild(eB.cloneNode(true)) });
+      g.appendChild(igA);
+    });
+    return;
+  }
   /* what actually sits under the drawing: a shop shape, or open floor */
   var mtx=null; try{ mtx=svg.getScreenCTM() }catch(e){}
   function scr(x,y){ if(!mtx) return null; var p=svg.createSVGPoint(); p.x=x; p.y=y; return p.matrixTransform(mtx) }
