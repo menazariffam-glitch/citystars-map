@@ -725,7 +725,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.39';
+var APP_V='v1.40';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -1371,7 +1371,10 @@ function liftDraw(k){
 }
 /* Escalators the plan file itself does not draw but the mall's own app does. Taken from the
    mall app's screenshots, one entry per floor, in plan coordinates. Nothing else uses this. */
-var ESC_EXTRA={'1':[{x:1702,y:888,ang:Math.PI/2,len:46,wid:17}]};
+var ESC_EXTRA={'1':[{x:1702,y:888,ang:Math.PI/2,len:46,wid:17},   /* beside Frumentum */
+                     {x:1656,y:1107,ang:Math.PI/2,len:46,wid:17},  /* near La Poire / Vivo / Caire */
+                     {x:1748,y:1162,ang:0,len:52,wid:16},         /* stepped plate, bottom centre */
+                     {x:1871,y:1168,ang:Math.PI/2,len:46,wid:17}]};/* bottom right, by Joly Optics */
 function escDraw(k){
   k=String(k);
   var g=svg.querySelector('#esc_'+k);
