@@ -725,7 +725,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.44';
+var APP_V='v1.45';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -1382,9 +1382,9 @@ function liftDraw(k){
    mall app's screenshots, one entry per floor, in plan coordinates. Nothing else uses this. */
 /* lifts exactly as the mall's own floor plans draw them, one entry per floor */
 var LIFT_ART={"0": [[1200.3, 717.9], [1293.5, 1289.4]], "1": [[671.8, 485.9], [697.6, 888], [1767.6, 369.9], [1799.2, 823.9], [1831.2, 549.3], [1942.1, 1066.8]], "2": [[432.4, 520.8], [464.9, 916], [1606.7, 412.7], [1666.7, 849.9], [1683.5, 592.3]], "3": [[711.9, 519.9], [758.2, 874.5], [1812.1, 405.5], [1850, 824.5], [1861.6, 575.2]], "4": [[747.1, 382.6], [790.9, 715.3], [1833.2, 658.1], [1856.8, 406.2], [1970.7, 871.6]], "5": [[1403.7, 95.3], [1460.8, 294.3], [1460.8, 556.7]], "6": [[1463.5, 810.7], [1469.5, 490.5]], "7": [[1449.8, 757.1], [1459.2, 475.4], [1477.3, 245.6]], "8": [[1352.2, 222.8], [1425.5, 781], [1438.6, 461.9]]};
-var ESC_EXTRA={'1':[{x:1702,y:888,ang:0,len:43,wid:46,runs:4,midInset:0.33},   /* Frumentum: four runs, the middle two shorter */
-                     {x:1651,y:1062,ang:Math.PI/2,len:40,wid:18,runs:2},   /* La Poire: two runs, vertical */
-                     {x:1708,y:1144,ang:0,len:81,wid:39,runs:4},           /* PappaRoti: four runs, wide */
+var ESC_EXTRA={'1':[{x:1748.8,y:881.6,ang:0,len:53.7,wid:48.6,runs:4,midInset:0.33,side:-1}, /* Frumentum/Krispy Kreme: the bank sits behind, the pictogram faces the corridor */
+                     {x:1690.8,y:1066.9,ang:Math.PI/2,len:42.8,wid:20,runs:2}, /* La Poire: at the block's right-hand end, as the drawing has it */
+                     {x:1761.3,y:1160,ang:0,len:100.5,wid:49.7,runs:4},        /* PappaRoti: outside the shop, in the corridor, as the drawing has it */
                      {x:1871,y:1168,ang:Math.PI/2,len:40,wid:18,runs:2}]}; /* Joly Optics: size not measurable, cut off in his shot */
 function escDraw(k){
   k=String(k);
@@ -1477,7 +1477,8 @@ function escDraw(k){
       var b4=donor.bb, cx4=b4[0]+b4[2]/2, cy4=b4[1]+b4[3]/2;
       var ux4=Math.cos(q4.ang), uy4=Math.sin(q4.ang);
       var pr4=Math.abs(b4[2]*ux4)+Math.abs(b4[3]*uy4);
-      var tx4=q4.cx+ux4*(q4.len/2+pr4/2-3), ty4=q4.cy+uy4*(q4.len/2+pr4/2-3);
+      var sd4=(e4.side===-1)?-1:1;   /* which end of the bank the pictogram stands at */
+      var tx4=q4.cx+ux4*sd4*(q4.len/2+pr4/2-3), ty4=q4.cy+uy4*sd4*(q4.len/2+pr4/2-3);
       var ig4=document.createElementNS('http://www.w3.org/2000/svg','g');
       ig4.setAttribute('data-esc','icon');
       ig4.setAttribute('data-esc-extra','1');
