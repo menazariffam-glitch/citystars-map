@@ -725,7 +725,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.37';
+var APP_V='v1.38';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -1354,6 +1354,9 @@ function liftDraw(k){
     }
   });
 }
+/* Escalators the plan file itself does not draw but the mall's own app does. Taken from the
+   mall app's screenshots, one entry per floor, in plan coordinates. Nothing else uses this. */
+var ESC_EXTRA={'1':[{x:1702,y:888,ang:Math.PI/2,len:46,wid:17}]};
 function escDraw(k){
   k=String(k);
   var g=svg.querySelector('#esc_'+k);
@@ -1432,6 +1435,27 @@ function escDraw(k){
       q.icon.els.forEach(function(e3){ ig0.appendChild(e3.cloneNode(true)) });
       g.appendChild(ig0);
     }
+  }
+  /* escalators the plan file does not carry, drawn the same way from the mall app's own plan */
+  var ex=ESC_EXTRA[k];
+  if(ex&&ex.length){
+    var donor=null, z;
+    for(z=0;z<geo.length;z++){ if(geo[z].icon&&geo[z].icon.els&&geo[z].icon.els.length){ donor=geo[z].icon; break } }
+    ex.forEach(function(e4){
+      var q4={cx:e4.x, cy:e4.y, ang:e4.ang, len:e4.len||44, wid:e4.wid||16};
+      g.appendChild(escPlate(q4));
+      if(!donor) return;
+      var b4=donor.bb, cx4=b4[0]+b4[2]/2, cy4=b4[1]+b4[3]/2;
+      var ux4=Math.cos(q4.ang), uy4=Math.sin(q4.ang);
+      var pr4=Math.abs(b4[2]*ux4)+Math.abs(b4[3]*uy4);
+      var tx4=q4.cx+ux4*(q4.len/2+pr4/2-3), ty4=q4.cy+uy4*(q4.len/2+pr4/2-3);
+      var ig4=document.createElementNS('http://www.w3.org/2000/svg','g');
+      ig4.setAttribute('data-esc','icon');
+      ig4.setAttribute('data-esc-extra','1');
+      ig4.setAttribute('transform','translate('+(tx4-cx4).toFixed(1)+','+(ty4-cy4).toFixed(1)+')');
+      donor.els.forEach(function(e5){ ig4.appendChild(e5.cloneNode(true)) });
+      g.appendChild(ig4);
+    });
   }
 }
 
