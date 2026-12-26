@@ -725,7 +725,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.35';
+var APP_V='v1.37';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -1243,6 +1243,7 @@ function escIcon(el){
 function escPlate(q){
   var NS='http://www.w3.org/2000/svg';
   var g=document.createElementNS(NS,'g');
+  g.setAttribute('data-esc','plate');
   g.setAttribute('transform','translate('+q.cx.toFixed(1)+','+q.cy.toFixed(1)+') rotate('+(q.ang*180/Math.PI).toFixed(1)+')');
   var L=q.len, W=q.wid, st=Math.max(1.8,Math.min(3.2,W*0.16));
   var plate=document.createElementNS(NS,'rect');
@@ -1309,6 +1310,9 @@ function liftDraw(k){
   k=String(k);
   var old=svg.querySelector('#liftMarks');
   if(old) old.parentNode.removeChild(old);
+  /* the lift positions live in the walking network, which exists for floor 1 only:
+     no other floor's plan carries lift items, so nothing is drawn there */
+  if(k!=='1') return;
   var pts=liftPoints();
   if(!pts.length) return;
   var NS='http://www.w3.org/2000/svg';
@@ -1340,6 +1344,7 @@ function liftDraw(k){
       plate.setAttribute('width',pw.toFixed(1)); plate.setAttribute('height',ph.toFixed(1));
       plate.setAttribute('rx','2.2');
       plate.setAttribute('fill','#eef0f2'); plate.setAttribute('stroke','#626a70'); plate.setAttribute('stroke-width','2.6');
+      g.setAttribute('data-lift','1');
       g.appendChild(plate);
       g.appendChild(liftGlyph(l.p[0],l.p[1],size*0.78));
       layer.appendChild(g);
@@ -1411,6 +1416,7 @@ function escDraw(k){
     for(var k2=0;k2<3;k2++){
       var t=(k2===2)?null:((k2===0?side:-side)*(q.len/2+proj/2-Math.min(6,proj*0.25)));
       var ig=document.createElementNS('http://www.w3.org/2000/svg','g');
+      ig.setAttribute('data-esc','icon');
       if(t!==null){
         var tx=q.cx+ux*t, ty=q.cy+uy*t;
         ig.setAttribute('transform','translate('+(tx-icx).toFixed(1)+','+(ty-icy).toFixed(1)+')');
@@ -1422,6 +1428,7 @@ function escDraw(k){
     }
     if(!placed){
       var ig0=document.createElementNS('http://www.w3.org/2000/svg','g');
+      ig0.setAttribute('data-esc','icon');
       q.icon.els.forEach(function(e3){ ig0.appendChild(e3.cloneNode(true)) });
       g.appendChild(ig0);
     }
@@ -1729,20 +1736,48 @@ function svcScale(){
     });
   }catch(e){}
 }
-/* the pictograms are 3-6 px on screen at fit zoom: give each one a real tap area on top */
+/* the pictograms are 3-6 px on screen at fit zoom: give each one a real tap area on top.
+   The area is a fixed number of SCREEN pixels, never a multiple of the zoomed pictogram, and it
+   is never laid over a shop's own shape: an ATM sits inside a bank branch, so a wide circle
+   there swallowed every shop beside it and tapping a shop opened the ATM instead. */
 function svcHitLayer(){
   if(typeof svg==='undefined'||!svg) return;
   var old=document.getElementById('svcHit'); if(old&&old.parentNode) old.parentNode.removeChild(old);
   var g=document.createElementNS('http://www.w3.org/2000/svg','g'); g.setAttribute('id','svcHit');
+  var px=0; try{ px=svg.getBoundingClientRect().width/vb.w }catch(e){}
+  var base=px>0?(12/px):40;                 /* 12 px radius on screen, whatever the zoom */
+  function onShop(x,y){
+    try{
+      var p=toClient(x,y);
+      var e=document.elementFromPoint(p.x,p.y);
+      return !!(e&&e.closest&&e.closest('#stores'));
+    }catch(e){ return false }
+  }
   Object.keys(SVC).forEach(function(id){
     var s=SVC[id];
+    if(onShop(s.x,s.y)) return;             /* the shop keeps its own tap */
+    var r=base;
+    if(s.kind==='atm') r=base*0.85;         /* the ATMs are many and sit close together */
+    /* keep the tap area off the shop next door: if the circle's edge already reaches a shop
+       shape, shrink it to a small core */
+    var edge=[[r,0],[-r,0],[0,r],[0,-r]], near=false;
+    for(var q=0;q<edge.length;q++){ if(onShop(s.x+edge[q][0]*0.92, s.y+edge[q][1]*0.92)){ near=true; break } }
+    if(near) r=r*0.55;
     var c=document.createElementNS('http://www.w3.org/2000/svg','circle');
-    c.setAttribute('cx',s.x); c.setAttribute('cy',s.y); c.setAttribute('r',34*(s.k||1));
+    c.setAttribute('cx',s.x); c.setAttribute('cy',s.y); c.setAttribute('r',r.toFixed(2));
     c.setAttribute('fill','transparent'); c.setAttribute('pointer-events','all');
     c.setAttribute('data-svc',id);
     g.appendChild(c);
   });
-  svg.appendChild(g);
+  /* under the shops on purpose: a shop's own shape always wins the tap, so a service marker
+     can never swallow the place next to it. The plan's own pictogram stops catching taps so
+     the tap falls through to this circle instead. */
+  Object.keys(SVC).forEach(function(id){
+    try{ var e2=SVC[id].el; if(e2) e2.setAttribute('pointer-events','none') }catch(e){}
+  });
+  var stores=svg.querySelector('#stores');
+  if(stores && stores.parentNode) stores.parentNode.insertBefore(g, stores);
+  else svg.appendChild(g);
 }
 /* tapping a service pictogram opens that place's own card, exactly like a store */
 function svcCard(s){
