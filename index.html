@@ -725,7 +725,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.42';
+var APP_V='v1.43';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -1263,17 +1263,20 @@ function escPlate(q){
   var L=q.len, W=q.wid, st=Math.max(1.8,Math.min(3.2,W*0.16));
   /* how many runs sit side by side: the shaft's own width in the plan decides it, one run is
      about nine plan units wide */
-  var runs=Math.max(1,Math.min(4,Math.round(W/9.5)));
+  var runs=Math.max(1,Math.min(4,q.runs||Math.round(W/9.5)));
   g.setAttribute('data-runs',runs);
   var gap=Math.max(1.2,W*0.06);
   var laneW=(W-gap*(runs-1))/runs;
   var inX=Math.max(2,L*0.05), inY=Math.max(1.2,laneW*0.14);
-  var colW=laneW-2*inY, runL=L-2*inX;
+  var colW=laneW-2*inY;
+  var midIn=q.midInset||0;
   for(var c=0;c<runs;c++){
     var yTop=-W/2+c*(laneW+gap);
+    var xStart=-L/2+((c>0&&c<runs-1)?L*midIn:0);
+    var runL=(L/2-xStart)-inX;
     var lane=document.createElementNS(NS,'rect');
-    lane.setAttribute('x',(-L/2).toFixed(1)); lane.setAttribute('y',yTop.toFixed(1));
-    lane.setAttribute('width',L.toFixed(1)); lane.setAttribute('height',laneW.toFixed(1));
+    lane.setAttribute('x',xStart.toFixed(1)); lane.setAttribute('y',yTop.toFixed(1));
+    lane.setAttribute('width',(L/2-xStart).toFixed(1)); lane.setAttribute('height',laneW.toFixed(1));
     lane.setAttribute('rx','1.6');
     lane.setAttribute('fill','#b3b8bd'); lane.setAttribute('stroke','#626a70'); lane.setAttribute('stroke-width',st.toFixed(1));
     g.appendChild(lane);
@@ -1281,7 +1284,7 @@ function escPlate(q){
       var n=Math.max(4,Math.min(16,Math.round(runL/(colW*0.85))));
       var cell=runL/n, stepT=cell*0.60;
       for(var i=0;i<n;i++){
-        var x0=-L/2+inX+cell*i+(cell-stepT)/2;
+        var x0=xStart+inX+cell*i+(cell-stepT)/2;
         var bar=document.createElementNS(NS,'rect');
         bar.setAttribute('x',x0.toFixed(1)); bar.setAttribute('y',(yTop+inY).toFixed(1));
         bar.setAttribute('width',stepT.toFixed(1)); bar.setAttribute('height',colW.toFixed(1));
@@ -1379,10 +1382,10 @@ function liftDraw(k){
    mall app's screenshots, one entry per floor, in plan coordinates. Nothing else uses this. */
 /* lifts exactly as the mall's own floor plans draw them, one entry per floor */
 var LIFT_ART={"0": [[1200.3, 717.9], [1293.5, 1289.4]], "1": [[671.8, 485.9], [697.6, 888], [1767.6, 369.9], [1799.2, 823.9], [1831.2, 549.3], [1942.1, 1066.8]], "2": [[432.4, 520.8], [464.9, 916], [1606.7, 412.7], [1666.7, 849.9], [1683.5, 592.3]], "3": [[711.9, 519.9], [758.2, 874.5], [1812.1, 405.5], [1850, 824.5], [1861.6, 575.2]], "4": [[747.1, 382.6], [790.9, 715.3], [1833.2, 658.1], [1856.8, 406.2], [1970.7, 871.6]], "5": [[1403.7, 95.3], [1460.8, 294.3], [1460.8, 556.7]], "6": [[1463.5, 810.7], [1469.5, 490.5]], "7": [[1449.8, 757.1], [1459.2, 475.4], [1477.3, 245.6]], "8": [[1352.2, 222.8], [1425.5, 781], [1438.6, 461.9]]};
-var ESC_EXTRA={'1':[{x:1702,y:888,ang:Math.PI/2,len:46,wid:17},   /* beside Frumentum */
-                     {x:1656,y:1107,ang:Math.PI/2,len:46,wid:17},  /* near La Poire / Vivo / Caire */
-                     {x:1748,y:1162,ang:0,len:52,wid:16},         /* stepped plate, bottom centre */
-                     {x:1871,y:1168,ang:Math.PI/2,len:46,wid:17}]};/* bottom right, by Joly Optics */
+var ESC_EXTRA={'1':[{x:1702,y:888,ang:0,len:43,wid:46,runs:4,midInset:0.33},   /* Frumentum: four runs, the middle two shorter */
+                     {x:1651,y:1062,ang:Math.PI/2,len:40,wid:18,runs:2},   /* La Poire: two runs, vertical */
+                     {x:1708,y:1144,ang:0,len:81,wid:39,runs:4},           /* PappaRoti: four runs, wide */
+                     {x:1871,y:1168,ang:Math.PI/2,len:40,wid:18,runs:2}]}; /* Joly Optics: size not measurable, cut off in his shot */
 function escDraw(k){
   k=String(k);
   var g=svg.querySelector('#esc_'+k);
