@@ -725,7 +725,7 @@ try{ lang=localStorage.getItem(LANG_KEY)||'ar'; }catch(e){}
 
 /* ---------- private stats screen (long-press the title, then the code) ---------- */
 var ADMIN_CODE='2027';   /* the single value to change the admin code */
-var APP_V='v1.40';
+var APP_V='v1.42';
 function verPaint(){ var v=document.getElementById('verTag'); if(v) v.textContent=APP_V }
 function statOpen(){
   var b=document.createElement('div');
@@ -1261,23 +1261,29 @@ function escPlate(q){
   g.setAttribute('data-esc','plate');
   g.setAttribute('transform','translate('+q.cx.toFixed(1)+','+q.cy.toFixed(1)+') rotate('+(q.ang*180/Math.PI).toFixed(1)+')');
   var L=q.len, W=q.wid, st=Math.max(1.8,Math.min(3.2,W*0.16));
-  var plate=document.createElementNS(NS,'rect');
-  plate.setAttribute('x',(-L/2).toFixed(1)); plate.setAttribute('y',(-W/2).toFixed(1));
-  plate.setAttribute('width',L.toFixed(1)); plate.setAttribute('height',W.toFixed(1));
-  plate.setAttribute('rx','1.6');
-  plate.setAttribute('fill','#b3b8bd'); plate.setAttribute('stroke','#626a70'); plate.setAttribute('stroke-width',st.toFixed(1));
-  g.appendChild(plate);
-  var inX=Math.max(2,L*0.05), inY=Math.max(1.6,W*0.12), div=Math.max(1.6,W*0.10);
-  var colW=(W-2*inY-div)/2, runL=L-2*inX;
-  if(colW>1.6 && runL>6){
-    var n=Math.max(4,Math.min(16,Math.round(runL/(colW*0.85))));
-    var cell=runL/n, stepT=cell*0.60;
-    for(var c=0;c<2;c++){
-      var y0=-W/2+inY+c*(colW+div);
+  /* how many runs sit side by side: the shaft's own width in the plan decides it, one run is
+     about nine plan units wide */
+  var runs=Math.max(1,Math.min(4,Math.round(W/9.5)));
+  g.setAttribute('data-runs',runs);
+  var gap=Math.max(1.2,W*0.06);
+  var laneW=(W-gap*(runs-1))/runs;
+  var inX=Math.max(2,L*0.05), inY=Math.max(1.2,laneW*0.14);
+  var colW=laneW-2*inY, runL=L-2*inX;
+  for(var c=0;c<runs;c++){
+    var yTop=-W/2+c*(laneW+gap);
+    var lane=document.createElementNS(NS,'rect');
+    lane.setAttribute('x',(-L/2).toFixed(1)); lane.setAttribute('y',yTop.toFixed(1));
+    lane.setAttribute('width',L.toFixed(1)); lane.setAttribute('height',laneW.toFixed(1));
+    lane.setAttribute('rx','1.6');
+    lane.setAttribute('fill','#b3b8bd'); lane.setAttribute('stroke','#626a70'); lane.setAttribute('stroke-width',st.toFixed(1));
+    g.appendChild(lane);
+    if(colW>1.4 && runL>6){
+      var n=Math.max(4,Math.min(16,Math.round(runL/(colW*0.85))));
+      var cell=runL/n, stepT=cell*0.60;
       for(var i=0;i<n;i++){
         var x0=-L/2+inX+cell*i+(cell-stepT)/2;
         var bar=document.createElementNS(NS,'rect');
-        bar.setAttribute('x',x0.toFixed(1)); bar.setAttribute('y',y0.toFixed(1));
+        bar.setAttribute('x',x0.toFixed(1)); bar.setAttribute('y',(yTop+inY).toFixed(1));
         bar.setAttribute('width',stepT.toFixed(1)); bar.setAttribute('height',colW.toFixed(1));
         bar.setAttribute('rx',Math.min(1,stepT*0.22).toFixed(1));
         bar.setAttribute('fill','#ffffff');
@@ -1325,11 +1331,11 @@ function liftDraw(k){
   k=String(k);
   var old=svg.querySelector('#liftMarks');
   if(old) old.parentNode.removeChild(old);
-  /* the lift positions live in the walking network, which exists for floor 1 only:
-     no other floor's plan carries lift items, so nothing is drawn there */
-  if(k!=='1') return;
-  var pts=liftPoints();
-  if(!pts.length) return;
+  /* lift positions come straight from the mall's own plan artwork: every Kx_elevator_NN item
+     in the mall's floor plans, taken at the centre of its own shape. No estimates. */
+  var art=LIFT_ART[k];
+  if(!art||!art.length) return;
+  var pts=art.map(function(pp){ return {p:pp} });
   var NS='http://www.w3.org/2000/svg';
   var layer=document.createElementNS(NS,'g');
   layer.setAttribute('id','liftMarks');
@@ -1371,6 +1377,8 @@ function liftDraw(k){
 }
 /* Escalators the plan file itself does not draw but the mall's own app does. Taken from the
    mall app's screenshots, one entry per floor, in plan coordinates. Nothing else uses this. */
+/* lifts exactly as the mall's own floor plans draw them, one entry per floor */
+var LIFT_ART={"0": [[1200.3, 717.9], [1293.5, 1289.4]], "1": [[671.8, 485.9], [697.6, 888], [1767.6, 369.9], [1799.2, 823.9], [1831.2, 549.3], [1942.1, 1066.8]], "2": [[432.4, 520.8], [464.9, 916], [1606.7, 412.7], [1666.7, 849.9], [1683.5, 592.3]], "3": [[711.9, 519.9], [758.2, 874.5], [1812.1, 405.5], [1850, 824.5], [1861.6, 575.2]], "4": [[747.1, 382.6], [790.9, 715.3], [1833.2, 658.1], [1856.8, 406.2], [1970.7, 871.6]], "5": [[1403.7, 95.3], [1460.8, 294.3], [1460.8, 556.7]], "6": [[1463.5, 810.7], [1469.5, 490.5]], "7": [[1449.8, 757.1], [1459.2, 475.4], [1477.3, 245.6]], "8": [[1352.2, 222.8], [1425.5, 781], [1438.6, 461.9]]};
 var ESC_EXTRA={'1':[{x:1702,y:888,ang:Math.PI/2,len:46,wid:17},   /* beside Frumentum */
                      {x:1656,y:1107,ang:Math.PI/2,len:46,wid:17},  /* near La Poire / Vivo / Caire */
                      {x:1748,y:1162,ang:0,len:52,wid:16},         /* stepped plate, bottom centre */
